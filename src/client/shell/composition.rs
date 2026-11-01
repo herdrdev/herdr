@@ -332,11 +332,19 @@ impl ClientShellState {
                 &self.config.palette,
             )
         };
-        if mode_bar == Some(layout.tab_bar) {
-            self.hits.tabs.clear();
-            self.hits.new_tab = Rect::default();
-            self.hits.tab_scroll_left = Rect::default();
-            self.hits.tab_scroll_right = Rect::default();
+        // A bottom mode bar covers the tab bar's last row, which is the whole bar
+        // unless tabs wrap onto several rows.
+        if let Some(bar) = mode_bar.filter(|bar| layout.tab_bar.intersects(*bar)) {
+            self.hits.tabs.retain(|(rect, _)| !rect.intersects(bar));
+            for hit in [
+                &mut self.hits.new_tab,
+                &mut self.hits.tab_scroll_left,
+                &mut self.hits.tab_scroll_right,
+            ] {
+                if hit.intersects(bar) {
+                    *hit = Rect::default();
+                }
+            }
         }
         let mut frame = FrameData::from_ratatui_buffer_with_hyperlinks(&buffer, None, &[]);
         let mode_bar_cells = mode_bar.map(|bar| {

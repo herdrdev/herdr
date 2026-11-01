@@ -1006,6 +1006,12 @@
           "description": "Hide the tab row when the workspace has one tab."
         },
         {
+          "key": "ui.tab_bar_max_rows",
+          "type": "integer",
+          "default": "1",
+          "description": "Wrap desktop tabs onto up to this many rows before falling back to horizontal scrolling."
+        },
+        {
           "key": "ui.tab_bar_position",
           "type": "enum",
           "default": "\"top\"",

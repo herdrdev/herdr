@@ -16,21 +16,220 @@ pub(crate) fn render_tab_bar(
 ) {
     let palette = &config.palette;
     buffer.set_style(area, Style::default().bg(palette.panel_bg));
-    let tabs = snapshot
+    let tabs = focused_workspace_tabs(snapshot);
+    let desired_widths = tab_desired_widths(&tabs);
+    let content = tab_bar_content_area(snapshot, area);
+    let mouse_chrome = config.mouse_capture;
+    let new_tab_width = if mouse_chrome { NEW_TAB_WIDTH } else { 0 };
+    if area.height > 1 {
+        render_wrapped_tabs(
+            buffer,
+            area,
+            content,
+            &tabs,
+            &desired_widths,
+            new_tab_width,
+            palette,
+            hits,
+        );
+        *tab_scroll = 0;
+        *reveal_focused_tab = false;
+    } else {
+        render_scrolling_tabs(
+            buffer,
+            area,
+            content,
+            &tabs,
+            &desired_widths,
+            mouse_chrome,
+            new_tab_width,
+            palette,
+            tab_scroll,
+            reveal_focused_tab,
+            hits,
+        );
+    }
+    if mouse_chrome {
+        put_text(
+            buffer,
+            hits.new_tab.x,
+            hits.new_tab.y,
+            hits.new_tab.width,
+            " + ",
+            Style::default().fg(palette.overlay1).bg(palette.panel_bg),
+        );
+    }
+    if let Some(insert_index) = tab_drag_insert_index {
+        if let Some((indicator_x, indicator_y)) = tab_drop_indicator(hits, &tabs, insert_index) {
+            put_text(
+                buffer,
+                indicator_x.min(content.right().saturating_sub(1)),
+                indicator_y,
+                1,
+                "│",
+                Style::default().fg(palette.accent),
+            );
+        }
+    }
+    render_tab_bar_status(buffer, area, snapshot, palette);
+}
+
+fn focused_workspace_tabs(snapshot: &ClientShellSnapshot) -> Vec<&ClientShellTab> {
+    snapshot
         .tabs
         .iter()
         .filter(|tab| Some(tab.workspace_id.as_str()) == snapshot.focused_workspace_id.as_deref())
-        .collect::<Vec<_>>();
-    let desired_widths = tabs
-        .iter()
+        .collect()
+}
+
+fn tab_desired_widths(tabs: &[&ClientShellTab]) -> Vec<u16> {
+    tabs.iter()
         .map(|tab| {
             let label = tab_label(tab);
             display_width(&label).saturating_add(4).max(MIN_TAB_WIDTH)
         })
-        .collect::<Vec<_>>();
-    let content = tab_bar_content_area(snapshot, area);
-    let mouse_chrome = config.mouse_capture;
-    let new_tab_width = if mouse_chrome { NEW_TAB_WIDTH } else { 0 };
+        .collect()
+}
+
+/// Rows the focused workspace's tabs need when wrapped into a tab bar `width` columns wide.
+pub(crate) fn wrapped_tab_rows(
+    snapshot: &ClientShellSnapshot,
+    config: &ClientShellConfig,
+    width: u16,
+) -> u16 {
+    let content = tab_bar_content_area(snapshot, Rect::new(0, 0, width, 1));
+    let new_tab_width = if config.mouse_capture {
+        NEW_TAB_WIDTH
+    } else {
+        0
+    };
+    let widths = tab_desired_widths(&focused_workspace_tabs(snapshot));
+    wrap_tab_rows(&widths, new_tab_width, content.width)
+        .len()
+        .min(u16::MAX as usize) as u16
+}
+
+/// Start index of each row when tabs, followed by a `trailing` new-tab button
+/// (index `widths.len()`), are packed greedily into rows `available` columns wide.
+fn wrap_tab_rows(widths: &[u16], trailing: u16, available: u16) -> Vec<usize> {
+    let trailing = (trailing > 0).then_some(trailing);
+    let mut starts = vec![0];
+    let mut used = 0u32;
+    for (index, width) in widths.iter().copied().chain(trailing).enumerate() {
+        let width = u32::from(width);
+        if used > 0 && used + 1 + width > u32::from(available) {
+            starts.push(index);
+            used = width;
+        } else {
+            used += if used > 0 { 1 + width } else { width };
+        }
+    }
+    starts
+}
+
+fn tab_style(tab: &ClientShellTab, palette: &Palette) -> Style {
+    if tab.focused {
+        let base = Style::default()
+            .fg(palette.accent_foreground())
+            .bg(palette.accent);
+        if tab.custom_label {
+            base.add_modifier(Modifier::BOLD)
+        } else {
+            base
+        }
+    } else if tab.custom_label {
+        Style::default().fg(palette.overlay1).bg(palette.surface0)
+    } else {
+        Style::default().fg(palette.overlay0).bg(palette.surface0)
+    }
+}
+
+fn draw_tab(buffer: &mut Buffer, rect: Rect, tab: &ClientShellTab, palette: &Palette) {
+    let name = tab_label(tab);
+    let padding = rect.width.saturating_sub(display_width(&name));
+    let left = padding / 2;
+    let text = format!(
+        "{empty:left$}{name}{empty:right_padding$}",
+        empty = "",
+        left = left as usize,
+        right_padding = padding.saturating_sub(left) as usize,
+    );
+    put_text(
+        buffer,
+        rect.x,
+        rect.y,
+        rect.width,
+        &text,
+        tab_style(tab, palette),
+    );
+}
+
+#[allow(clippy::too_many_arguments)] // Mirrors render_scrolling_tabs; both are private render helpers.
+fn render_wrapped_tabs(
+    buffer: &mut Buffer,
+    area: Rect,
+    content: Rect,
+    tabs: &[&ClientShellTab],
+    desired_widths: &[u16],
+    new_tab_width: u16,
+    palette: &Palette,
+    hits: &mut ShellHitMap,
+) {
+    let starts = wrap_tab_rows(desired_widths, new_tab_width, content.width);
+    let row_of = |index: usize| starts.partition_point(|&start| start <= index) - 1;
+    let mut x = content.x;
+    let mut row = 0;
+    for (index, tab) in tabs.iter().enumerate() {
+        let tab_row = row_of(index);
+        if tab_row != row {
+            row = tab_row;
+            x = content.x;
+        }
+        let y = area.y.saturating_add(row as u16);
+        if y >= area.bottom() {
+            break;
+        }
+        let width = desired_widths[index].min(content.right().saturating_sub(x));
+        if width == 0 {
+            continue;
+        }
+        let rect = Rect::new(x, y, width, 1);
+        draw_tab(buffer, rect, tab, palette);
+        hits.tabs.push((rect, tab.tab_id.clone()));
+        x = x.saturating_add(width + 1);
+    }
+    if new_tab_width > 0 {
+        if row_of(tabs.len()) != row {
+            row = row_of(tabs.len());
+            x = content.x;
+        }
+        let y = area
+            .y
+            .saturating_add(row as u16)
+            .min(area.bottom().saturating_sub(1));
+        hits.new_tab = Rect::new(
+            x.min(content.right()),
+            y,
+            content.right().saturating_sub(x).min(new_tab_width),
+            1,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // Private render helper split out of render_tab_bar unchanged.
+fn render_scrolling_tabs(
+    buffer: &mut Buffer,
+    area: Rect,
+    content: Rect,
+    tabs: &[&ClientShellTab],
+    desired_widths: &[u16],
+    mouse_chrome: bool,
+    new_tab_width: u16,
+    palette: &Palette,
+    tab_scroll: &mut usize,
+    reveal_focused_tab: &mut bool,
+    hits: &mut ShellHitMap,
+) {
     let desired_total = desired_widths
         .iter()
         .copied()
@@ -47,12 +246,12 @@ pub(crate) fn render_tab_bar(
     } else {
         content.width.saturating_sub(new_tab_width)
     };
-    let max_scroll = max_tab_scroll(&desired_widths, available);
+    let max_scroll = max_tab_scroll(desired_widths, available);
     if !overflow {
         *tab_scroll = 0;
     } else if *reveal_focused_tab {
         if let Some(focused) = tabs.iter().position(|tab| tab.focused) {
-            *tab_scroll = centered_tab_scroll(focused, &desired_widths, available).min(max_scroll);
+            *tab_scroll = centered_tab_scroll(focused, desired_widths, available).min(max_scroll);
         }
     } else {
         *tab_scroll = (*tab_scroll).min(max_scroll);
@@ -92,7 +291,6 @@ pub(crate) fn render_tab_bar(
     let mut first_visible = None;
     let mut last_visible = None;
     for (index, tab) in tabs.iter().enumerate().skip(*tab_scroll) {
-        let name = tab_label(tab);
         let desired = desired_widths[index];
         let remaining = tab_right.saturating_sub(x);
         let width = desired.min(remaining);
@@ -100,29 +298,7 @@ pub(crate) fn render_tab_bar(
             break;
         }
         let rect = Rect::new(x, area.y, width, 1);
-        let style = if tab.focused {
-            let base = Style::default()
-                .fg(palette.accent_foreground())
-                .bg(palette.accent);
-            if tab.custom_label {
-                base.add_modifier(Modifier::BOLD)
-            } else {
-                base
-            }
-        } else if tab.custom_label {
-            Style::default().fg(palette.overlay1).bg(palette.surface0)
-        } else {
-            Style::default().fg(palette.overlay0).bg(palette.surface0)
-        };
-        let padding = width.saturating_sub(display_width(&name));
-        let left = padding / 2;
-        let text = format!(
-            "{empty:left$}{name}{empty:right_padding$}",
-            empty = "",
-            left = left as usize,
-            right_padding = padding.saturating_sub(left) as usize,
-        );
-        put_text(buffer, rect.x, rect.y, rect.width, &text, style);
+        draw_tab(buffer, rect, tab, palette);
         hits.tabs.push((rect, tab.tab_id.clone()));
         first_visible.get_or_insert(index);
         last_visible = Some(index);
@@ -166,16 +342,6 @@ pub(crate) fn render_tab_bar(
             1,
         );
     }
-    if mouse_chrome {
-        put_text(
-            buffer,
-            hits.new_tab.x,
-            area.y,
-            hits.new_tab.width,
-            " + ",
-            Style::default().fg(palette.overlay1).bg(palette.panel_bg),
-        );
-    }
 
     if first_visible.is_some_and(|index| index > 0) {
         let ellipsis_x = if hits.tab_scroll_left.width > 0 {
@@ -207,20 +373,6 @@ pub(crate) fn render_tab_bar(
             Style::default().fg(palette.overlay0),
         );
     }
-
-    if let Some(insert_index) = tab_drag_insert_index {
-        if let Some(indicator_x) = tab_drop_indicator_x(hits, &tabs, insert_index) {
-            put_text(
-                buffer,
-                indicator_x.min(content.right().saturating_sub(1)),
-                area.y,
-                1,
-                "│",
-                Style::default().fg(palette.accent),
-            );
-        }
-    }
-    render_tab_bar_status(buffer, area, snapshot, palette);
 }
 
 pub(crate) fn tab_bar_status_width(snapshot: &ClientShellSnapshot) -> u16 {
@@ -291,11 +443,11 @@ fn render_tab_bar_status(
     }
 }
 
-fn tab_drop_indicator_x(
+fn tab_drop_indicator(
     hits: &ShellHitMap,
     tabs: &[&ClientShellTab],
     insert_index: usize,
-) -> Option<u16> {
+) -> Option<(u16, u16)> {
     let visible = hits
         .tabs
         .iter()
@@ -307,21 +459,25 @@ fn tab_drop_indicator_x(
         .collect::<Vec<_>>();
     let (first_index, first_rect) = *visible.first()?;
     let (last_index, last_rect) = *visible.last()?;
+    let scrolling = hits.tab_scroll_left.width > 0;
     if insert_index == 0 {
-        return Some(if first_index == 0 {
-            first_rect.x
+        return Some(if first_index == 0 || !scrolling {
+            (first_rect.x, first_rect.y)
         } else {
-            hits.tab_scroll_left.right()
+            (hits.tab_scroll_left.right(), hits.tab_scroll_left.y)
         });
     }
     if let Some((_, rect)) = visible.iter().find(|(index, _)| *index == insert_index) {
-        return Some(rect.x.saturating_sub(1));
+        return Some((rect.x.saturating_sub(1), rect.y));
     }
     if insert_index >= tabs.len() {
-        return Some(if last_index + 1 >= tabs.len() {
-            last_rect.right()
+        return Some(if last_index + 1 >= tabs.len() || !scrolling {
+            (last_rect.right(), last_rect.y)
         } else {
-            hits.tab_scroll_right.x.saturating_sub(1)
+            (
+                hits.tab_scroll_right.x.saturating_sub(1),
+                hits.tab_scroll_right.y,
+            )
         });
     }
     None
@@ -381,7 +537,28 @@ fn tab_label(tab: &ClientShellTab) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::max_tab_scroll;
+    use super::{max_tab_scroll, wrap_tab_rows};
+
+    #[test]
+    fn wrapping_packs_tabs_greedily_and_keeps_new_tab_button_on_last_row() {
+        // (widths, trailing new-tab width, available, expected row starts)
+        for (widths, trailing, available, expected) in [
+            (&[][..], 3, 20, vec![0]),
+            (&[8, 8][..], 3, 21, vec![0]),
+            // Button no longer fits beside the tabs and starts its own row.
+            (&[8, 8][..], 3, 20, vec![0, 2]),
+            (&[8, 8, 8][..], 0, 17, vec![0, 2]),
+            (&[8, 8, 8][..], 0, 16, vec![0, 1, 2]),
+            // An oversized tab still gets a row of its own instead of looping.
+            (&[30, 8][..], 0, 10, vec![0, 1]),
+        ] {
+            assert_eq!(
+                wrap_tab_rows(widths, trailing, available),
+                expected,
+                "widths={widths:?}, trailing={trailing}, available={available}"
+            );
+        }
+    }
 
     #[test]
     fn trailing_scroll_limit_accounts_for_full_widths_and_separators() {

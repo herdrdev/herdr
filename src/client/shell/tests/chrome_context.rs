@@ -47,6 +47,61 @@ fn tab_overflow_controls_scroll_the_client_owned_tab_bar() {
 }
 
 #[test]
+fn tab_bar_wraps_onto_extra_rows_up_to_the_configured_limit() {
+    let mut snapshot = snapshot();
+    snapshot.tabs.extend((2..=8).map(|number| ClientShellTab {
+        tab_id: format!("tab_{number}"),
+        workspace_id: "ws_1".into(),
+        number,
+        label: number.to_string(),
+        custom_label: false,
+        zoomed: false,
+        focused: false,
+        agent_status: AgentStatus::Idle,
+    }));
+    let mut config = ClientShellConfig::from_config(&Config::default());
+    config.tab_bar_max_rows = 3;
+    let mut state = ClientShellState::new(config);
+    state.set_snapshot(Box::new(snapshot));
+    state.set_pane_surface(surface());
+
+    // 54 main columns hold six 8-column tabs; the rest and the new-tab button wrap.
+    state.compose(80, 20).expect("wrapped tab bar");
+    let layout = state.layout(80, 20);
+    assert_eq!(layout.tab_bar.height, 2);
+    assert_eq!(layout.pane_surface.y, 2);
+    assert_eq!(state.hits.tabs.len(), 8);
+    assert!(state.hits.tab_scroll_left.is_empty());
+    assert!(state.hits.tab_scroll_right.is_empty());
+    let rows = state
+        .hits
+        .tabs
+        .iter()
+        .map(|(rect, _)| rect.y)
+        .collect::<Vec<_>>();
+    assert_eq!(rows, [0, 0, 0, 0, 0, 0, 1, 1]);
+    assert_eq!(state.hits.new_tab.y, 1);
+
+    // When even the limit is not enough, the single scrolling row takes over.
+    state.config.tab_bar_max_rows = 2;
+    let mut update = state.snapshot.as_deref().expect("snapshot").clone();
+    update.tabs.extend((9..=16).map(|number| ClientShellTab {
+        tab_id: format!("tab_{number}"),
+        workspace_id: "ws_1".into(),
+        number,
+        label: number.to_string(),
+        custom_label: false,
+        zoomed: false,
+        focused: false,
+        agent_status: AgentStatus::Idle,
+    }));
+    state.set_snapshot(Box::new(update));
+    state.compose(80, 20).expect("scrolling fallback");
+    assert_eq!(state.layout(80, 20).tab_bar.height, 1);
+    assert!(state.hits.tab_scroll_right.width > 0);
+}
+
+#[test]
 fn focused_last_overflow_tab_shows_its_full_label() {
     let mut projected = snapshot();
     let labels = [

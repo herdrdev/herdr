@@ -462,6 +462,8 @@ impl ClientShellState {
             .hits
             .tabs
             .iter()
+            // Wrapped tab bars span several rows; only the hovered row decides the slot.
+            .filter(|(rect, _)| rect.y == point.1)
             .filter_map(|(rect, tab_id)| {
                 tabs.iter()
                     .position(|tab| tab.tab_id == *tab_id)
@@ -470,22 +472,19 @@ impl ClientShellState {
             .collect::<Vec<_>>();
         let (first_index, first_rect) = *visible.first()?;
         let (last_index, last_rect) = *visible.last()?;
-        let on_tab_row = point.1 == first_rect.y;
-        if !on_tab_row {
-            return None;
-        }
         if super::contains(self.hits.tab_scroll_left, point) {
             return Some(0);
         }
         if super::contains(self.hits.tab_scroll_right, point) {
             return Some(tabs.len());
         }
-        let left_edge = if first_index == 0 {
+        let scrolling = self.hits.tab_scroll_left.width > 0;
+        let left_edge = if first_index == 0 || !scrolling {
             first_rect.x
         } else {
             self.hits.tab_scroll_left.right()
         };
-        let right_edge = if last_index + 1 >= tabs.len() {
+        let right_edge = if last_index + 1 >= tabs.len() || !scrolling {
             last_rect.right()
         } else {
             self.hits.tab_scroll_right.x.saturating_sub(1)
