@@ -101,6 +101,18 @@ pub enum AgentPanelSortConfig {
     Priority,
 }
 
+/// What a tab that has not been renamed is called.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum AutoTabNameConfig {
+    /// The tab's position in its workspace.
+    #[default]
+    Number,
+    /// The process running in the foreground of the tab's focused pane,
+    /// like tmux's automatic-rename. A shell at its prompt keeps the number.
+    Command,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum LegacyAgentPanelScopeConfig {
@@ -964,6 +976,9 @@ pub struct UiConfig {
     pub confirm_close: bool,
     /// Ask for a tab name before creating a new tab. Default: true.
     pub prompt_new_tab_name: bool,
+    /// Name shown for tabs that have not been renamed. Saved values are
+    /// "number" or "command". Default: "number".
+    pub auto_tab_name: AutoTabNameConfig,
     /// Ask for a workspace name before interactive creation. Default: false.
     pub prompt_new_workspace_name: bool,
     /// Draw borders around split panes. auto draws them only for split panes,
@@ -1212,6 +1227,7 @@ impl Default for UiConfig {
             mouse_scroll_lines: None,
             confirm_close: true,
             prompt_new_tab_name: true,
+            auto_tab_name: AutoTabNameConfig::Number,
             prompt_new_workspace_name: false,
             pane_borders: PaneBordersConfig::Auto,
             pane_outer_borders: true,
@@ -1591,6 +1607,17 @@ prompt_new_tab_name = false
 "#;
         let config: Config = toml::from_str(toml).unwrap();
         assert!(!config.ui.prompt_new_tab_name);
+    }
+
+    #[test]
+    fn auto_tab_name_defaults_to_number_and_parses_command() {
+        assert_eq!(
+            Config::default().ui.auto_tab_name,
+            AutoTabNameConfig::Number
+        );
+
+        let config: Config = toml::from_str("[ui]\nauto_tab_name = \"command\"\n").unwrap();
+        assert_eq!(config.ui.auto_tab_name, AutoTabNameConfig::Command);
     }
 
     #[test]

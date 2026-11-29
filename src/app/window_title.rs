@@ -92,10 +92,7 @@ impl App {
                 }
                 WindowTitlePart::Token(WindowTitleToken::Tab) => {
                     if let Some(name) = target.and_then(|(workspace_index, tab_index)| {
-                        self.state
-                            .workspaces
-                            .get(workspace_index)?
-                            .tab_display_name(tab_index)
+                        self.state.tab_display_name(workspace_index, tab_index)
                     }) {
                         title.push_str(&name);
                     }

@@ -288,6 +288,12 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Set false to create tabs immediately with generated names.
 # prompt_new_tab_name = true
 
+# Name shown for tabs that have not been renamed.
+# "number" shows the tab's position; "command" shows the process running in the
+# foreground of the tab's focused pane (like tmux's automatic-rename) and keeps
+# the number while that pane's shell sits at its prompt.
+# auto_tab_name = "number"
+
 # Ask for a workspace name before interactive creation.
 # prompt_new_workspace_name = false
 

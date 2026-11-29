@@ -3228,7 +3228,7 @@ impl HeadlessServer {
                             &self.app.terminal_runtimes,
                         );
                         let context = crate::app::actions::notification_context(
-                            &self.app.state.workspaces[*ws_idx],
+                            &self.app.state,
                             &workspace_label,
                             *ws_idx,
                             *pane_id,

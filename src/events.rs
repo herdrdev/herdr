@@ -89,6 +89,12 @@ pub enum AppEvent {
         agent: Agent,
         observed_at: Instant,
     },
+    /// The command running in a pane's foreground job changed. `None` means
+    /// no command runs there, such as a shell at its prompt.
+    ForegroundCommandChanged {
+        pane_id: PaneId,
+        command: Option<String>,
+    },
     /// The current Codex input screen is visible during managed startup.
     CodexPromptObserved { pane_id: PaneId, ready: bool },
     /// Fallback detector state changed in a pane.

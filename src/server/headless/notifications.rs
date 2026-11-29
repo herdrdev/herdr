@@ -88,8 +88,12 @@ impl HeadlessServer {
         let tab_id = crate::workspace::public_tab_id_for_number(&workspace_id, tab_number);
         let workspace_label =
             workspace.display_name_from(&self.app.state.terminals, &self.app.terminal_runtimes);
-        let context =
-            crate::app::actions::notification_context(workspace, &workspace_label, ws_idx, pane_id);
+        let context = crate::app::actions::notification_context(
+            &self.app.state,
+            &workspace_label,
+            ws_idx,
+            pane_id,
+        );
         let agent = known_agent
             .map(crate::detect::agent_label)
             .map(str::to_owned);
@@ -160,7 +164,7 @@ impl HeadlessServer {
         let workspace_label =
             ws.display_name_from(&self.app.state.terminals, &self.app.terminal_runtimes);
         let context = crate::app::actions::notification_context(
-            ws,
+            &self.app.state,
             &workspace_label,
             update.ws_idx,
             update.pane_id,

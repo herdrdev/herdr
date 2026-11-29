@@ -959,6 +959,16 @@
           "description": "Ask for a tab name before creating a new tab."
         },
         {
+          "key": "ui.auto_tab_name",
+          "type": "enum",
+          "default": "\"number\"",
+          "description": "Name shown for tabs that have not been renamed. number shows the tab's position; command shows the process running in the foreground of the tab's focused pane, like tmux's automatic-rename, and keeps the number while that pane's shell sits at its prompt or its process is not yet known.",
+          "values": [
+            "number",
+            "command"
+          ]
+        },
+        {
           "key": "ui.prompt_new_workspace_name",
           "type": "boolean",
           "default": "false",

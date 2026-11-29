@@ -439,13 +439,36 @@ impl Workspace {
         self.tabs.get_mut(self.active_tab)
     }
 
+    #[cfg(test)]
     pub fn tab_display_name(&self, tab_idx: usize) -> Option<String> {
-        let tab = self.tabs.get(tab_idx)?;
-        Some(
-            tab.custom_name
-                .clone()
-                .unwrap_or_else(|| (tab_idx + 1).to_string()),
+        self.tab_display_name_from(
+            tab_idx,
+            crate::config::AutoTabNameConfig::Number,
+            &HashMap::new(),
         )
+    }
+
+    /// The tab's custom name, or the automatic name `auto_tab_name` selects.
+    /// `command` names the tab after its focused pane's foreground process and
+    /// falls back to the tab number while there is none, such as at a prompt.
+    pub fn tab_display_name_from(
+        &self,
+        tab_idx: usize,
+        auto_tab_name: crate::config::AutoTabNameConfig,
+        terminals: &HashMap<TerminalId, TerminalState>,
+    ) -> Option<String> {
+        let tab = self.tabs.get(tab_idx)?;
+        if let Some(name) = &tab.custom_name {
+            return Some(name.clone());
+        }
+        let command = match auto_tab_name {
+            crate::config::AutoTabNameConfig::Number => None,
+            crate::config::AutoTabNameConfig::Command => tab
+                .terminal_id(tab.layout.focused())
+                .and_then(|terminal_id| terminals.get(terminal_id))
+                .and_then(|terminal| terminal.foreground_command.clone()),
+        };
+        Some(command.unwrap_or_else(|| (tab_idx + 1).to_string()))
     }
 
     pub fn switch_tab(&mut self, idx: usize) {
