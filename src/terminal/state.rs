@@ -2347,6 +2347,7 @@ impl TerminalState {
         self.recent_agent_process_exit = None;
         self.agent_process_acquisition_pending = false;
         self.pending_agent_resume_plan = None;
+        self.foreground_command = None;
         self.clear_agent_name();
     }
 
@@ -6206,10 +6207,12 @@ mod tests {
         });
         terminal.set_detected_state(Some(Agent::Codex), AgentState::Idle);
         terminal.set_detected_agent_process_at(Agent::Codex, Instant::now());
+        terminal.foreground_command = Some("codex".into());
 
         terminal.clear_agent_runtime_identity_after_respawn();
 
         assert_eq!(terminal.state, AgentState::Unknown);
+        assert!(terminal.foreground_command.is_none());
         assert!(terminal.detected_agent.is_none());
         assert!(terminal.agent_name.is_none());
         assert!(terminal.persisted_agent_session.is_none());

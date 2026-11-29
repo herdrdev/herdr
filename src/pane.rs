@@ -308,32 +308,49 @@ async fn publish_agent_process_detected_event(
     }
 }
 
+/// How often a foreground job with several members is looked up again while
+/// its process group stays the same, so a pipeline whose leader exits is
+/// renamed after the member that remains.
+const FOREGROUND_COMMAND_SHARED_JOB_REFRESH: std::time::Duration =
+    std::time::Duration::from_secs(2);
+
 /// Follows the command in a pane's foreground job so a tab can be named after
 /// it. Only a change of foreground process group costs a process lookup, plus
 /// one confirming lookup on the next observation: a shell hands the terminal to
 /// its forked child before that child execs the command, so the first lookup
-/// can still read the shell's name.
+/// can still read the shell's name. A job with several members is also looked
+/// up again every `FOREGROUND_COMMAND_SHARED_JOB_REFRESH`.
 #[derive(Debug, Default)]
 struct ForegroundCommandTracker {
     process_group_id: Option<u32>,
     confirm_pending: bool,
+    refresh_at: Option<std::time::Instant>,
     reported: Option<Option<String>>,
 }
+
+/// The command a lookup found, and whether its job had several members.
+type ForegroundCommandLookup = (Option<String>, bool);
 
 impl ForegroundCommandTracker {
     /// Returns the foreground command when it differs from the last one reported.
     fn observe(
         &mut self,
         process_group_id: Option<u32>,
-        lookup: impl FnOnce() -> Option<String>,
+        now: std::time::Instant,
+        lookup: impl FnOnce() -> ForegroundCommandLookup,
     ) -> Option<Option<String>> {
         let group_changed = process_group_id != self.process_group_id;
-        if !group_changed && !self.confirm_pending {
+        let refresh_due = self.refresh_at.is_some_and(|at| now >= at);
+        if !group_changed && !self.confirm_pending && !refresh_due {
             return None;
         }
         self.confirm_pending = group_changed;
         self.process_group_id = process_group_id;
-        let command = process_group_id.and_then(|_| lookup());
+        let (command, shared_job) = match process_group_id {
+            Some(_) => lookup(),
+            None => (None, false),
+        };
+        self.refresh_at = shared_job.then(|| now + FOREGROUND_COMMAND_SHARED_JOB_REFRESH);
         if self.reported.as_ref() == Some(&command) {
             return None;
         }
@@ -368,8 +385,12 @@ async fn publish_foreground_command(
     state_events: &mpsc::Sender<AppEvent>,
     pane_id: PaneId,
 ) {
-    let Some(command) = tracker.observe(process_group_id, || {
-        foreground_command_in_job(&crate::detect::foreground_job(pane_pid)?)
+    let Some(command) = tracker.observe(process_group_id, std::time::Instant::now(), || {
+        let job = crate::detect::foreground_job(pane_pid);
+        (
+            job.as_ref().and_then(foreground_command_in_job),
+            job.is_some_and(|job| job.processes.len() > 1),
+        )
     }) else {
         return;
     };
@@ -5666,30 +5687,59 @@ mod tests {
     #[test]
     fn foreground_command_is_looked_up_on_group_change_and_confirmed_once() {
         let mut tracker = ForegroundCommandTracker::default();
+        let now = std::time::Instant::now();
         let lookups = std::cell::Cell::new(0);
         let lookup = |command: Option<&'static str>| {
             let lookups = &lookups;
             move || {
                 lookups.set(lookups.get() + 1);
-                command.map(str::to_owned)
+                (command.map(str::to_owned), false)
             }
         };
 
-        assert_eq!(tracker.observe(Some(10), lookup(None)), Some(None));
-        assert_eq!(tracker.observe(Some(10), lookup(None)), None);
-        assert_eq!(tracker.observe(Some(10), lookup(None)), None);
+        assert_eq!(tracker.observe(Some(10), now, lookup(None)), Some(None));
+        assert_eq!(tracker.observe(Some(10), now, lookup(None)), None);
+        let later = now + FOREGROUND_COMMAND_SHARED_JOB_REFRESH * 10;
+        assert_eq!(tracker.observe(Some(10), later, lookup(None)), None);
         assert_eq!(lookups.get(), 2);
 
         // The shell's fork owns the terminal before it execs the command.
-        assert_eq!(tracker.observe(Some(20), lookup(None)), None);
+        assert_eq!(tracker.observe(Some(20), now, lookup(None)), None);
         assert_eq!(
-            tracker.observe(Some(20), lookup(Some("nvim"))),
+            tracker.observe(Some(20), now, lookup(Some("nvim"))),
             Some(Some("nvim".into()))
         );
-        assert_eq!(tracker.observe(Some(20), lookup(Some("nvim"))), None);
+        assert_eq!(tracker.observe(Some(20), now, lookup(Some("nvim"))), None);
         assert_eq!(lookups.get(), 4);
 
-        assert_eq!(tracker.observe(Some(10), lookup(None)), Some(None));
+        assert_eq!(tracker.observe(Some(10), now, lookup(None)), Some(None));
+    }
+
+    #[test]
+    fn foreground_command_follows_a_pipeline_after_its_leader_exits() {
+        let mut tracker = ForegroundCommandTracker::default();
+        let now = std::time::Instant::now();
+        let pipeline = || (Some("git".to_owned()), true);
+        let remaining = || (Some("less".to_owned()), false);
+
+        assert_eq!(
+            tracker.observe(Some(40), now, pipeline),
+            Some(Some("git".into()))
+        );
+        assert_eq!(tracker.observe(Some(40), now, pipeline), None);
+        assert_eq!(tracker.observe(Some(40), now, remaining), None);
+
+        let refresh = now + FOREGROUND_COMMAND_SHARED_JOB_REFRESH;
+        assert_eq!(
+            tracker.observe(Some(40), refresh, remaining),
+            Some(Some("less".into()))
+        );
+        // A job of one process is not looked up again.
+        let much_later = refresh + FOREGROUND_COMMAND_SHARED_JOB_REFRESH * 10;
+        assert_eq!(
+            tracker.observe(Some(40), much_later, || unreachable!()),
+            None
+        );
     }
 
     #[test]

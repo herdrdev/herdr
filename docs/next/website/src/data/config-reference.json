@@ -962,7 +962,7 @@
           "key": "ui.auto_tab_name",
           "type": "enum",
           "default": "\"number\"",
-          "description": "Name shown for tabs that have not been renamed. number shows the tab's position; command shows the process running in the foreground of the tab's focused pane, like tmux's automatic-rename, and keeps the number while that pane's shell sits at its prompt or its process is not yet known.",
+          "description": "Name shown for tabs that have not been renamed. number shows the tab's position; command shows the process running in the foreground of the tab's focused pane, like tmux's automatic-rename, and keeps the number while that pane's shell sits at its prompt or its process is not yet known. On Windows only recognized agents are named; other commands keep the number.",
           "values": [
             "number",
             "command"
