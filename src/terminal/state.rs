@@ -140,8 +140,8 @@ pub struct TerminalState {
     reported_resume: Option<crate::agent_resume::ReportedAgentResume>,
     reported_resume_revision: u64,
     pub terminal_title: Option<String>,
-    /// Name of the process leading the terminal's foreground job, as last
-    /// observed by the pane's detection task.
+    /// The command in the terminal's foreground job, as last observed by the
+    /// pane's detection task.
     pub foreground_command: Option<String>,
     pub manual_label: Option<String>,
     pub agent_name: Option<String>,

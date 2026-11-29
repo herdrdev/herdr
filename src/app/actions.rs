@@ -153,9 +153,7 @@ pub fn notification_context(
     pane_id: PaneId,
 ) -> String {
     let mut context = format!("{} · {}", workspace_label, ws_idx + 1);
-    let Some(ws) = state.workspaces.get(ws_idx) else {
-        return context;
-    };
+    let ws = &state.workspaces[ws_idx];
     if ws.tabs.len() > 1 {
         if let Some(tab_idx) = ws.find_tab_index_for_pane(pane_id) {
             if let Some(label) = state.tab_display_name(ws_idx, tab_idx) {
