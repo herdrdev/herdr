@@ -941,6 +941,7 @@ pub struct AppState {
     pub confirm_close: bool,
     pub pane_borders: crate::config::PaneBordersConfig,
     pub pane_outer_borders: bool,
+    pub pane_max_width: Option<std::num::NonZeroU16>,
     pub pane_scrollbars: bool,
     pub pane_gaps: bool,
     pub show_agent_labels_on_pane_borders: bool,
@@ -1183,6 +1184,7 @@ impl AppState {
             confirm_close: true,
             pane_borders: crate::config::PaneBordersConfig::Auto,
             pane_outer_borders: true,
+            pane_max_width: None,
             pane_scrollbars: true,
             pane_gaps: false,
             show_agent_labels_on_pane_borders: false,
@@ -1443,6 +1445,18 @@ mod tests {
         assert_eq!(
             state.new_pane_size(crate::ui::NewPanePlacement::Alone),
             (41, 132)
+        );
+    }
+
+    #[test]
+    fn new_pane_size_caps_columns_at_pane_max_width() {
+        let mut state = AppState::test_new();
+        state.headless_size = (132, 41);
+        state.pane_max_width = std::num::NonZeroU16::new(100);
+
+        assert_eq!(
+            state.new_pane_size(crate::ui::NewPanePlacement::Alone),
+            (41, 100)
         );
     }
 

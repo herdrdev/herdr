@@ -32,21 +32,31 @@ fn pane_border_title(label: &str, pane_width: u16, _focused: bool) -> Option<Str
 
 // Full view computation reaches this helper for active and background panes.
 // Keep terminal queries narrow, allocation-free, and short under the core lock.
-fn terminal_inner_rect(rt: &TerminalRuntime, pane_inner: Rect, pane_scrollbars: bool) -> Rect {
-    terminal_inner_rect_for(pane_inner, pane_scrollbars && !rt.alternate_screen_active())
+fn terminal_inner_rect(rt: &TerminalRuntime, pane_inner: Rect, app: &AppState) -> Rect {
+    terminal_inner_rect_for(
+        pane_inner,
+        app.pane_scrollbars && !rt.alternate_screen_active(),
+        app.pane_max_width,
+    )
 }
 
-fn terminal_inner_rect_for(pane_inner: Rect, scrollbar_gutter: bool) -> Rect {
-    if !scrollbar_gutter || pane_inner.width <= 4 {
-        return pane_inner;
+pub(crate) fn terminal_inner_rect_for(
+    pane_inner: Rect,
+    scrollbar_gutter: bool,
+    max_width: Option<std::num::NonZeroU16>,
+) -> Rect {
+    let mut inner = pane_inner;
+    if scrollbar_gutter && pane_inner.width > 4 {
+        inner.width -= 1;
     }
-
-    Rect::new(
-        pane_inner.x,
-        pane_inner.y,
-        pane_inner.width.saturating_sub(1),
-        pane_inner.height,
-    )
+    // Screens that skip the gutter still get only max_width columns. A cap
+    // below the PTY floor would hide the terminal's extra columns.
+    if let Some(max_width) = max_width {
+        inner.width = inner
+            .width
+            .min(max_width.get().max(crate::pane::MIN_PANE_COLS));
+    }
+    inner
 }
 
 fn zoomed_pane_borders(app: &AppState, multi_pane: bool) -> Borders {
@@ -144,7 +154,7 @@ pub(crate) fn new_layout_terminal_sizes(
 
 fn new_terminal_size(app: &AppState, pane_inner: Rect) -> (u16, u16) {
     // A new program starts on the primary screen, which reserves the gutter.
-    let inner = terminal_inner_rect_for(pane_inner, app.pane_scrollbars);
+    let inner = terminal_inner_rect_for(pane_inner, app.pane_scrollbars, app.pane_max_width);
     (
         inner.height.max(crate::pane::MIN_PANE_ROWS),
         inner.width.max(crate::pane::MIN_PANE_COLS),
@@ -156,6 +166,29 @@ pub(crate) fn pane_inner_rect(area: Rect, borders: Borders) -> Rect {
         area
     } else {
         Block::default().borders(borders).inner(area)
+    }
+}
+
+/// Centers a pane's terminal, capped at `ui.pane_max_width`, with its
+/// scrollbar column beside it.
+fn capped_pane_inner_rect(app: &AppState, area: Rect, borders: Borders) -> Rect {
+    let pane_inner = pane_inner_rect(area, borders);
+    let Some(max_width) = app.pane_max_width else {
+        return pane_inner;
+    };
+    let width = max_width
+        .get()
+        .saturating_add(u16::from(app.pane_scrollbars));
+    if pane_inner.width <= width {
+        return pane_inner;
+    }
+    // Like a 50% split, the left side gets the odd column.
+    let x = (area.x + (area.width - width).div_ceil(2))
+        .clamp(pane_inner.x, pane_inner.x + pane_inner.width - width);
+    Rect {
+        x,
+        width,
+        ..pane_inner
     }
 }
 
@@ -289,9 +322,9 @@ fn runtime_for_tab_pane<'a>(
 fn stable_scrollbar_gutter(
     rt: &TerminalRuntime,
     pane_inner: Rect,
-    pane_scrollbars: bool,
+    app: &AppState,
 ) -> (Rect, Option<Rect>) {
-    let inner_rect = terminal_inner_rect(rt, pane_inner, pane_scrollbars);
+    let inner_rect = terminal_inner_rect(rt, pane_inner, app);
     if inner_rect == pane_inner {
         return (inner_rect, None);
     }
@@ -326,7 +359,7 @@ pub(super) fn resize_tab_panes(
             runtime_for_tab_pane(app, terminal_runtimes, workspace_index, tab, focused_id)
         {
             let pane_inner = pane_inner_rect(area, zoomed_pane_borders(app, multi_pane));
-            let inner_rect = terminal_inner_rect(rt, pane_inner, app.pane_scrollbars);
+            let inner_rect = terminal_inner_rect(rt, pane_inner, app);
             if !app.direct_attach_resize_locks.contains(terminal_id) {
                 rt.resize(
                     inner_rect.height,
@@ -350,7 +383,7 @@ pub(super) fn resize_tab_panes(
         if let Some((terminal_id, rt)) =
             runtime_for_tab_pane(app, terminal_runtimes, workspace_index, tab, info.id)
         {
-            let inner_rect = terminal_inner_rect(rt, pane_inner, app.pane_scrollbars);
+            let inner_rect = terminal_inner_rect(rt, pane_inner, app);
             if !app.direct_attach_resize_locks.contains(terminal_id) {
                 rt.resize(
                     inner_rect.height,
@@ -386,12 +419,11 @@ pub(super) fn compute_pane_infos_for_tab(
     if tab.zoomed {
         let focused_id = tab.layout.focused();
         let borders = zoomed_pane_borders(app, multi_pane);
-        let pane_inner = pane_inner_rect(area, borders);
+        let pane_inner = capped_pane_inner_rect(app, area, borders);
         let mut inner_rect = pane_inner;
         let mut scrollbar_rect = None;
         if let Some(rt) = app.runtime_for_pane_in_workspace(terminal_runtimes, ws_idx, focused_id) {
-            (inner_rect, scrollbar_rect) =
-                stable_scrollbar_gutter(rt, pane_inner, app.pane_scrollbars);
+            (inner_rect, scrollbar_rect) = stable_scrollbar_gutter(rt, pane_inner, app);
             if resize_panes
                 && tab.terminal_id(focused_id).is_some_and(|terminal_id| {
                     !app.direct_attach_resize_locks.contains(terminal_id)
@@ -423,13 +455,12 @@ pub(super) fn compute_pane_infos_for_tab(
     );
 
     for info in &mut pane_infos {
-        let pane_inner = pane_inner_rect(info.rect, info.borders);
+        let pane_inner = capped_pane_inner_rect(app, info.rect, info.borders);
 
         let mut inner_rect = pane_inner;
         let mut scrollbar_rect = None;
         if let Some(rt) = app.runtime_for_pane_in_workspace(terminal_runtimes, ws_idx, info.id) {
-            (inner_rect, scrollbar_rect) =
-                stable_scrollbar_gutter(rt, pane_inner, app.pane_scrollbars);
+            (inner_rect, scrollbar_rect) = stable_scrollbar_gutter(rt, pane_inner, app);
             if resize_panes
                 && tab.terminal_id(info.id).is_some_and(|terminal_id| {
                     !app.direct_attach_resize_locks.contains(terminal_id)
@@ -1435,6 +1466,72 @@ mod tests {
         assert_eq!(info.rect, area);
         assert_eq!(info.scrollbar_rect, None);
         assert_eq!(info.inner_rect, Rect::new(11, 4, 37, 6));
+    }
+
+    #[tokio::test]
+    async fn pane_max_width_centers_capped_terminal_with_scrollbar_beside_it() {
+        let mut app = AppState::test_new();
+        let mut workspace = Workspace::test_new("test");
+        let root_pane = workspace.tabs[0].root_pane;
+        workspace.tabs[0].runtimes.insert(
+            root_pane,
+            TerminalRuntime::test_with_scrollback_bytes(
+                40,
+                8,
+                1024,
+                b"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n",
+            ),
+        );
+        app.workspaces = vec![workspace];
+        app.active = Some(0);
+
+        let area = Rect::new(10, 3, 40, 8);
+        let terminal_runtimes = TerminalRuntimeRegistry::new();
+        let infos = |app: &AppState| {
+            compute_pane_infos(
+                app,
+                &terminal_runtimes,
+                area,
+                true,
+                crate::kitty_graphics::HostCellSize::default(),
+            )
+        };
+        // A pane narrower than the cap keeps its full width.
+        app.pane_max_width = std::num::NonZeroU16::new(100);
+        assert_eq!(infos(&app)[0].inner_rect, Rect::new(10, 3, 39, 8));
+
+        // A cap below the PTY's minimum width shows the PTY's full minimum width.
+        let min_cols = crate::pane::MIN_PANE_COLS;
+        app.pane_max_width = std::num::NonZeroU16::new(min_cols - 1);
+        assert_eq!(infos(&app)[0].inner_rect, Rect::new(28, 3, min_cols, 8));
+        assert_eq!(
+            app.workspaces[0].tabs[0].runtimes[&root_pane].current_size(),
+            (8, min_cols)
+        );
+
+        app.pane_max_width = std::num::NonZeroU16::new(20);
+        for alternate_screen in [false, true] {
+            if alternate_screen {
+                app.workspaces[0].tabs[0].runtimes[&root_pane]
+                    .test_process_pty_bytes(b"\x1b[?1049h");
+            }
+            for zoomed in [false, true] {
+                app.workspaces[0].zoomed = zoomed;
+                let infos = infos(&app);
+                let info = &infos[0];
+
+                assert_eq!(info.rect, area);
+                assert_eq!(info.inner_rect, Rect::new(20, 3, 20, 8));
+                assert_eq!(
+                    info.scrollbar_rect,
+                    (!alternate_screen).then_some(Rect::new(40, 3, 1, 8))
+                );
+                assert_eq!(
+                    app.workspaces[0].tabs[0].runtimes[&root_pane].current_size(),
+                    (8, 20)
+                );
+            }
+        }
     }
 
     #[tokio::test]

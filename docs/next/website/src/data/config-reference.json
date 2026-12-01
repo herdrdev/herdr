@@ -982,6 +982,12 @@
           "description": "Draw borders along the outside edge of the pane area. Disable with pane gaps disabled for tmux-style internal splitters without an outside frame."
         },
         {
+          "key": "ui.pane_max_width",
+          "type": "integer",
+          "default": "unset",
+          "description": "Cap each pane's terminal at this many columns and center it in the pane so lines stay readable on wide monitors."
+        },
+        {
           "key": "ui.pane_scrollbars",
           "type": "boolean",
           "default": "true",

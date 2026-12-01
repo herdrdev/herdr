@@ -301,6 +301,10 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Disable for tmux-style internal splitters without an outside frame.
 # pane_outer_borders = true
 
+# Cap each pane's terminal at this many columns and center it in the pane so
+# lines stay readable on wide monitors. Unset uses the full width.
+# pane_max_width = 120
+
 # Draw interactive scrollbars beside terminal panes.
 # Set false to reclaim the scrollbar column and keep it out of terminal-native selections.
 # pane_scrollbars = true
