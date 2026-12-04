@@ -357,6 +357,21 @@ fn run_client_with_mode(
         warn!(%err, "failed to install termination handler; terminal restore relies on TerminalGuard::Drop and the panic hook");
     }
 
+    // Windows terminates the process as soon as a console close, logoff, or
+    // shutdown handler returns, so the quit flag above never reaches the
+    // restore path. Restore host modes synchronously inside the handler.
+    // Registered after ctrlc so Windows invokes it first (handlers run LIFO).
+    #[cfg(windows)]
+    {
+        let close_restore = terminal_guard.panic_restore();
+        if let Err(err) = crate::platform::install_console_close_hook(move |reason| {
+            crate::logging::shutdown_interrupted("client", reason);
+            close_restore();
+        }) {
+            warn!(%err, "failed to install console close handler");
+        }
+    }
+
     let result = rt.block_on(async {
         run_client_loop(
             initial,

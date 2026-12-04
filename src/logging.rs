@@ -58,6 +58,20 @@ pub(crate) fn shutdown(role: &'static str) {
     );
 }
 
+/// Records a shutdown the host forces on the process, such as a closed
+/// console window, so it is distinguishable from a crash in the log.
+#[cfg(windows)]
+pub(crate) fn shutdown_interrupted(role: &'static str, reason: &'static str) {
+    tracing::info!(
+        event = "app.shutdown",
+        subsystem = role,
+        outcome = "interrupted",
+        reason,
+        pid = std::process::id(),
+        "herdr exiting"
+    );
+}
+
 pub(crate) fn api_request_started(request_id: &str, method: &'static str, changes_ui: bool) {
     let event = "api.request.start";
     let subsystem = "api";

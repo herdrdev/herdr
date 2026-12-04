@@ -309,6 +309,55 @@ pub(crate) fn windows_virtual_terminal_input_active() -> bool {
     (unsafe { GetConsoleMode(handle, &mut mode) } != 0) && mode & ENABLE_VIRTUAL_TERMINAL_INPUT != 0
 }
 
+type ConsoleCloseHook = Box<dyn Fn(&'static str) + Send + Sync>;
+
+static CONSOLE_CLOSE_HOOK: std::sync::OnceLock<ConsoleCloseHook> = std::sync::OnceLock::new();
+
+/// Names the console control events after which Windows terminates the
+/// process as soon as the handler returns. Ctrl+C and Ctrl+Break are not
+/// listed: the process survives them and exits through its normal quit path.
+fn console_close_reason(ctrl_type: u32) -> Option<&'static str> {
+    use windows_sys::Win32::System::Console::{
+        CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT,
+    };
+
+    match ctrl_type {
+        CTRL_CLOSE_EVENT => Some("console_close"),
+        CTRL_LOGOFF_EVENT => Some("console_logoff"),
+        CTRL_SHUTDOWN_EVENT => Some("console_shutdown"),
+        _ => None,
+    }
+}
+
+unsafe extern "system" fn console_close_handler(ctrl_type: u32) -> windows_sys::core::BOOL {
+    if let Some(reason) = console_close_reason(ctrl_type) {
+        if let Some(hook) = CONSOLE_CLOSE_HOOK.get() {
+            // A panic must not unwind across the FFI boundary.
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hook(reason)));
+        }
+    }
+    // FALSE passes the event to the next handler, so ctrlc and the default
+    // handler still run.
+    0
+}
+
+/// Runs `hook` synchronously when the console is closed or the user logs off
+/// or shuts down, before Windows terminates the process. Later calls are
+/// no-ops; the first hook stays installed for the life of the process.
+pub(crate) fn install_console_close_hook(
+    hook: impl Fn(&'static str) + Send + Sync + 'static,
+) -> std::io::Result<()> {
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+
+    if CONSOLE_CLOSE_HOOK.set(Box::new(hook)).is_err() {
+        return Ok(());
+    }
+    if unsafe { SetConsoleCtrlHandler(Some(console_close_handler), 1) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 pub(crate) fn classify_child_exit(status: &portable_pty::ExitStatus) -> super::ChildExitReason {
     // STATUS_CONTROL_C_EXIT is reported without a Unix signal by portable-pty.
     if status.exit_code() == 0xC000013A {
@@ -3493,6 +3542,29 @@ mod tests {
     use windows_sys::Win32::System::Console::{
         AllocConsole, FreeConsole, GetConsoleProcessList, GetConsoleWindow,
     };
+
+    #[test]
+    fn console_close_hook_runs_only_for_events_that_terminate_the_process() {
+        use windows_sys::Win32::System::Console::{
+            CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_C_EVENT, CTRL_LOGOFF_EVENT,
+            CTRL_SHUTDOWN_EVENT,
+        };
+
+        assert_eq!(
+            super::console_close_reason(CTRL_CLOSE_EVENT),
+            Some("console_close")
+        );
+        assert_eq!(
+            super::console_close_reason(CTRL_LOGOFF_EVENT),
+            Some("console_logoff")
+        );
+        assert_eq!(
+            super::console_close_reason(CTRL_SHUTDOWN_EVENT),
+            Some("console_shutdown")
+        );
+        assert_eq!(super::console_close_reason(CTRL_C_EVENT), None);
+        assert_eq!(super::console_close_reason(CTRL_BREAK_EVENT), None);
+    }
 
     #[test]
     fn busy_endpoint_connect_obeys_cancellation_and_deadline() {
