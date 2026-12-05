@@ -206,6 +206,20 @@ impl App {
             return self.handle_api_worktree_remove_finished(*result);
         }
 
+        if let AppEvent::ReportedAgentShellReturned {
+            pane_id,
+            observed_at,
+        } = &ev
+        {
+            if self
+                .find_pane(*pane_id)
+                .and_then(|(_, pane)| self.terminal_runtimes.get(&pane.attached_terminal_id))
+                .is_some_and(|runtime| !runtime.accept_reported_shell_return(*observed_at))
+            {
+                return Vec::new();
+            }
+        }
+
         let mut worktree_restore_updates = Vec::new();
         if let AppEvent::PaneDied { pane_id, .. } = &ev {
             if self
@@ -252,7 +266,7 @@ impl App {
                     .state
                     .publish_pane_process_exit_if_agent(*pane_id, false)
                 {
-                    self.sync_full_lifecycle_authority_detection_pauses();
+                    self.sync_pane_detection_authority(*pane_id);
                     self.refresh_new_herdr_toast_context_for_update(&update, &previous_toast);
                     self.emit_pane_state_update(&update);
                 }
@@ -352,6 +366,17 @@ impl App {
             } else {
                 None
             };
+        let detection_pane = match &ev {
+            AppEvent::ProgramStatusChanged { pane_id, .. }
+            | AppEvent::ReportedAgentShellReturned { pane_id, .. }
+            | AppEvent::AgentProcessDetected { pane_id, .. }
+            | AppEvent::StateChanged { pane_id, .. }
+            | AppEvent::HookStateReported { pane_id, .. }
+            | AppEvent::AgentSessionReported { pane_id, .. }
+            | AppEvent::HookAuthorityCleared { pane_id, .. }
+            | AppEvent::HookAgentReleased { pane_id, .. } => Some(*pane_id),
+            _ => None,
+        };
         let terminal_cwd_reported = matches!(ev, AppEvent::TerminalCwdReported { .. });
         let previous_toast = self.state.toast.clone();
         let mut pane_updates = self.state.handle_app_event(ev);
@@ -377,7 +402,9 @@ impl App {
                 }
             }
         }
-        self.sync_full_lifecycle_authority_detection_pauses();
+        if let Some(pane_id) = detection_pane {
+            self.sync_pane_detection_authority(pane_id);
+        }
         if terminal_cwd_reported {
             self.request_git_identity_refresh(Instant::now());
             self.render_dirty.request_generic();
@@ -478,24 +505,16 @@ impl App {
         }
     }
 
-    fn sync_full_lifecycle_authority_detection_pauses(&self) {
-        for workspace in &self.state.workspaces {
-            for tab in &workspace.tabs {
-                for pane in tab.panes.values() {
-                    let Some(terminal) = self.state.terminals.get(&pane.attached_terminal_id)
-                    else {
-                        continue;
-                    };
-                    let Some(runtime) = self.terminal_runtimes.get(&pane.attached_terminal_id)
-                    else {
-                        continue;
-                    };
-                    runtime.set_full_lifecycle_authority_active(
-                        terminal.full_lifecycle_hook_authority_active(),
-                    );
-                    runtime.set_self_reported_agent_active(terminal.self_reported_agent_active());
-                }
-            }
+    fn sync_pane_detection_authority(&self, pane_id: crate::layout::PaneId) {
+        let Some((_, pane)) = self.find_pane(pane_id) else {
+            return;
+        };
+        let terminal_id = &pane.attached_terminal_id;
+        if let (Some(terminal), Some(runtime)) = (
+            self.state.terminals.get(terminal_id),
+            self.terminal_runtimes.get(terminal_id),
+        ) {
+            runtime.sync_detection_authority(terminal);
         }
     }
 
@@ -667,7 +686,7 @@ impl App {
         let update = self
             .state
             .publish_pane_process_exit_if_agent(pane_id, true)?;
-        self.sync_full_lifecycle_authority_detection_pauses();
+        self.sync_pane_detection_authority(pane_id);
         self.refresh_new_herdr_toast_context_for_update(&update, &previous_toast);
         self.emit_pane_state_update(&update);
         Some(update)

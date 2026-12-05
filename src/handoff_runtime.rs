@@ -38,6 +38,8 @@ pub(crate) struct HandoffRuntimeState {
 pub(crate) struct HandoffProgramStatus {
     pub state: crate::detect::AgentState,
     pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_agent_label: Option<String>,
 }
 
 #[cfg(unix)]

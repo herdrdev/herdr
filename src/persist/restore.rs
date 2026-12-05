@@ -734,6 +734,7 @@ fn restore_tab(
                 if let Some(program_status) = handoff_program_status {
                     terminal.restore_handoff_program_status(program_status);
                 }
+                runtime.sync_detection_authority(&terminal);
                 panes.insert(*id, PaneState::new(terminal_id.clone()));
                 terminal_runtimes.insert(terminal_id, runtime);
                 terminals.push(terminal);

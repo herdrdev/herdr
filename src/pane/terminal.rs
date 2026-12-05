@@ -230,7 +230,6 @@ pub(crate) type ProgramStatusReport = (Instant, Option<ProgramStatus>);
 #[derive(Default)]
 struct ProgramStatusInbox {
     reports: VecDeque<ProgramStatusReport>,
-    #[cfg(unix)]
     latest: Option<ProgramStatusReport>,
 }
 
@@ -257,20 +256,28 @@ impl PaneTerminal {
             .program_status
             .lock()
             .unwrap_or_else(|err| err.into_inner());
+        let was_empty = inbox.reports.is_empty();
         for status in reports {
+            let report = (Instant::now(), status);
+            let repeated = inbox.latest.is_some_and(|(_, previous)| previous == status);
+            inbox.latest = Some(report);
+            if repeated {
+                if let Some(queued) = inbox.reports.back_mut() {
+                    *queued = report;
+                }
+                continue;
+            }
             // Keep the latest state even if the server falls behind the PTY.
             if inbox.reports.len() == MAX_QUEUED_PROGRAM_STATUS_REPORTS {
                 inbox.reports.pop_front();
             }
-            let report = (Instant::now(), status);
             inbox.reports.push_back(report);
-            #[cfg(unix)]
-            {
-                inbox.latest = Some(report);
-            }
         }
+        let needs_wake = was_empty && !inbox.reports.is_empty();
         drop(inbox);
-        self.program_status_ready.notify_one();
+        if needs_wake {
+            self.program_status_ready.notify_one();
+        }
     }
 
     pub(super) fn take_program_status_reports(&self) -> VecDeque<ProgramStatusReport> {
@@ -284,6 +291,19 @@ impl PaneTerminal {
     #[cfg(unix)]
     pub(super) fn latest_program_status_report(&self) -> Option<ProgramStatusReport> {
         self.program_status.lock().ok()?.latest
+    }
+
+    pub(super) fn accept_reported_shell_return(&self, observed_at: Instant) -> bool {
+        let mut inbox = self
+            .program_status
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        if inbox.latest.is_some_and(|(at, _)| at > observed_at) {
+            return false;
+        }
+        // Let the next program report the same state as the one that just exited.
+        inbox.latest = None;
+        true
     }
 
     pub fn process_pty_bytes(
@@ -7302,6 +7322,46 @@ mod tests {
             ]
         );
         assert!(result.program_status_reports.is_empty());
+    }
+
+    #[tokio::test]
+    async fn duplicate_program_reports_do_not_wake_detection_but_still_order_shell_return() {
+        let (tx, _rx) = mpsc::channel(4);
+        let terminal = crate::ghostty::Terminal::new(20, 5, 0).unwrap();
+        let pane = PaneTerminal::new(GhosttyPaneTerminal::new(terminal, tx).unwrap());
+        let working = Some(ProgramStatus {
+            state: crate::detect::AgentState::Working,
+            agent: None,
+        });
+        let blocked = Some(ProgramStatus {
+            state: crate::detect::AgentState::Blocked,
+            agent: None,
+        });
+        pane.queue_program_status_reports(vec![working, working, blocked, blocked]);
+        pane.program_status_ready.notified().await;
+        let statuses: Vec<_> = pane
+            .take_program_status_reports()
+            .into_iter()
+            .map(|(_, status)| status)
+            .collect();
+        assert_eq!(statuses, vec![working, blocked]);
+
+        let shell_return = Instant::now() - std::time::Duration::from_millis(1);
+        pane.queue_program_status_reports(vec![blocked]);
+        tokio::select! {
+            biased;
+            _ = pane.program_status_ready.notified() => panic!("duplicate report woke detection"),
+            _ = std::future::ready(()) => {}
+        }
+        assert!(pane.take_program_status_reports().is_empty());
+        assert!(!pane.accept_reported_shell_return(shell_return));
+        assert!(pane.accept_reported_shell_return(Instant::now()));
+        pane.queue_program_status_reports(vec![blocked]);
+        pane.program_status_ready.notified().await;
+        assert_eq!(
+            pane.take_program_status_reports().pop_front().unwrap().1,
+            blocked
+        );
     }
 
     #[test]

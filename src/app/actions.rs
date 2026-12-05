@@ -1476,15 +1476,17 @@ impl AppState {
                 observed_at,
             } => self
                 .update_terminal_state(pane_id, |terminal| {
-                    Some(terminal.set_detected_state_with_screen_signals_at(
-                        agent,
-                        state,
-                        visible_blocker,
-                        false,
-                        visible_working,
-                        process_exited,
-                        observed_at,
-                    ))
+                    (!terminal.program_status_active()).then(|| {
+                        terminal.set_detected_state_with_screen_signals_at(
+                            agent,
+                            state,
+                            visible_blocker,
+                            false,
+                            visible_working,
+                            process_exited,
+                            observed_at,
+                        )
+                    })
                 })
                 .into_iter()
                 .collect(),
@@ -1498,6 +1500,13 @@ impl AppState {
                     status.is_none(),
                     |terminal| terminal.set_program_status_at(status, observed_at),
                 )
+                .map(|mut update| {
+                    if update.agent_released && update.previous_state == AgentState::Idle {
+                        // A completed reporter may clear before an idle wait observes it.
+                        update.agent_release_status = Some(crate::api::schema::AgentStatus::Idle);
+                    }
+                    update
+                })
                 .into_iter()
                 .collect(),
             AppEvent::HookStateReported {
