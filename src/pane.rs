@@ -56,6 +56,9 @@ pub use self::{
     terminal::{ScrollMetrics, TerminalCursorState},
 };
 
+#[cfg(unix)]
+pub(crate) use self::terminal::ProgramStatusReport;
+
 pub(crate) struct TerminalDirtyPatchSnapshot {
     pub patch: TerminalDirtyPatchOutcome,
     pub content_revision: u64,
@@ -401,7 +404,10 @@ async fn report_self_reported_agent_shell_return(
         return;
     }
     *last_check = Some(now);
-    if crate::detect::pane_shell_is_idle(pid) {
+    if tokio::task::spawn_blocking(move || crate::detect::pane_shell_is_idle(pid))
+        .await
+        .unwrap_or(false)
+    {
         let _ = state_events
             .send(AppEvent::ReportedAgentShellReturned {
                 pane_id,
@@ -410,6 +416,38 @@ async fn report_self_reported_agent_shell_return(
             .await;
     }
 }
+// Status reports wake detection without advancing its process recheck cadence.
+async fn wait_for_detection_reset(
+    delay: std::time::Duration,
+    detect_reset: &Notify,
+    terminal: &PaneTerminal,
+    state_events: &mpsc::Sender<AppEvent>,
+    pane_id: PaneId,
+) -> bool {
+    let tick = tokio::time::sleep(delay);
+    tokio::pin!(tick);
+    loop {
+        tokio::select! {
+            _ = &mut tick => return false,
+            _ = detect_reset.notified() => return true,
+            _ = terminal.program_status_ready.notified() => {}
+        }
+        for (observed_at, status) in terminal.take_program_status_reports() {
+            if state_events
+                .send(AppEvent::ProgramStatusChanged {
+                    pane_id,
+                    status,
+                    observed_at,
+                })
+                .await
+                .is_err()
+            {
+                return false;
+            }
+        }
+    }
+}
+
 const PROCESS_RECHECK_IDENTIFIED: std::time::Duration = std::time::Duration::from_secs(5);
 const PROCESS_RECHECK_MISSING_FOREGROUND_GROUP: std::time::Duration =
     std::time::Duration::from_secs(30);
@@ -974,33 +1012,44 @@ fn spawn_basic_detection_task(
             } else {
                 std::time::Duration::from_millis(300)
             };
-            tokio::select! {
-                _ = tokio::time::sleep(sleep_duration) => {}
-                _ = detect_reset.notified() => {
-                    publish_codex_prompt_observation(
-                        &state_events, pane_id, Some(Agent::Codex), "", None, false,
-                        &mut last_codex_prompt_ready,
-                    ).await;
-                    agent_presence = AgentDetectionPresence::from_agent(None);
-                    state = AgentState::Unknown;
-                    last_visible_idle = false;
-                    last_visible_blocker = false;
-                    last_visible_working = false;
-                    last_visible_signal_refresh = None;
-                    last_process_check = std::time::Instant::now();
-                    last_foreground_pgid = None;
-                    has_process_probe = false;
-                    acquisition_started_at = None;
-                    last_content_change_at = None;
-                    pending_foreground_shell_clear = false;
-                    foreground_shell_exit_reported = false;
-                    release_was_active = false;
-                    last_detection_text.clear();
-                    last_screen_scan_detection_content_seq = None;
-                    agent_startup_grace_until = None;
-                    pending_idle.clear();
-                    agent_job = AgentJobTracker::default();
-                }
+            if wait_for_detection_reset(
+                sleep_duration,
+                &detect_reset,
+                &terminal,
+                &state_events,
+                pane_id,
+            )
+            .await
+            {
+                publish_codex_prompt_observation(
+                    &state_events,
+                    pane_id,
+                    Some(Agent::Codex),
+                    "",
+                    None,
+                    false,
+                    &mut last_codex_prompt_ready,
+                )
+                .await;
+                agent_presence = AgentDetectionPresence::from_agent(None);
+                state = AgentState::Unknown;
+                last_visible_idle = false;
+                last_visible_blocker = false;
+                last_visible_working = false;
+                last_visible_signal_refresh = None;
+                last_process_check = std::time::Instant::now();
+                last_foreground_pgid = None;
+                has_process_probe = false;
+                acquisition_started_at = None;
+                last_content_change_at = None;
+                pending_foreground_shell_clear = false;
+                foreground_shell_exit_reported = false;
+                release_was_active = false;
+                last_detection_text.clear();
+                last_screen_scan_detection_content_seq = None;
+                agent_startup_grace_until = None;
+                pending_idle.clear();
+                agent_job = AgentJobTracker::default();
             }
 
             let now = std::time::Instant::now();
@@ -2311,7 +2360,13 @@ impl PaneRuntime {
             terminal_title: self.terminal_title(),
             initial_history_ansi: None,
             agent_state: None,
+            program_status: None,
         }
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn latest_program_status_report(&self) -> Option<terminal::ProgramStatusReport> {
+        self.terminal.latest_program_status_report()
     }
 
     #[cfg(unix)]
@@ -2522,6 +2577,7 @@ impl PaneRuntime {
             terminal_title,
             initial_history_ansi,
             agent_state: _,
+            program_status,
         } = state;
         let pane_id = PaneId::from_raw(pane_id);
         use std::os::fd::FromRawFd;
@@ -2590,6 +2646,7 @@ impl PaneRuntime {
                 content_seq.fetch_add(1, Ordering::Release);
                 drop(_content_write_guard);
                 compression_wake.wake();
+                terminal.queue_program_status_reports(result.program_status_reports);
                 publish_terminal_bells(pane_id, result.terminal_bells, &read_events);
                 observe_detection_content_change(bytes, &detection_content_seq);
                 let title_requested =
@@ -2646,7 +2703,7 @@ impl PaneRuntime {
         };
 
         let full_lifecycle_authority_active = Arc::new(AtomicBool::new(false));
-        let self_reported_agent_active = Arc::new(AtomicBool::new(false));
+        let self_reported_agent_active = Arc::new(AtomicBool::new(program_status.is_some()));
         let (detect_handle, detect_reset_notify, pending_release) = spawn_basic_detection_task(
             pane_id,
             child_pid.clone(),
@@ -2796,6 +2853,7 @@ impl PaneRuntime {
                 compression_wake.wake();
                 publish_terminal_bells(pane_id, result.terminal_bells, &events);
                 if agent_detection == AgentDetection::Enabled {
+                    terminal.queue_program_status_reports(result.program_status_reports);
                     observe_detection_content_change(bytes, &detection_content_seq);
                 }
                 let title_requested =
@@ -2910,33 +2968,44 @@ impl PaneRuntime {
                     } else {
                         TICK_IDENTIFIED
                     };
-                    tokio::select! {
-                        _ = tokio::time::sleep(tick) => {}
-                        _ = detect_reset.notified() => {
-                            publish_codex_prompt_observation(
-                                &state_events, pane_id, Some(Agent::Codex), "", None, false,
-                                &mut last_codex_prompt_ready,
-                            ).await;
-                            agent_presence = AgentDetectionPresence::from_agent(None);
-                            state = AgentState::Unknown;
-                            last_visible_idle = false;
-                            last_foreground_pgid = None;
-                            has_process_probe = false;
-                            acquisition_started_at = None;
-                            last_content_change_at = None;
-                            pending_foreground_shell_clear = false;
-                            foreground_shell_exit_reported = false;
-                            release_was_active = false;
-                            pending_restore_probe = false;
-                            last_visible_blocker = false;
-                            last_visible_working = false;
-                            last_visible_signal_refresh = None;
-                            last_detection_text.clear();
-                            last_screen_scan_detection_content_seq = None;
-                            agent_startup_grace_until = None;
-                            pending_idle.clear();
-                            agent_job = AgentJobTracker::default();
-                        }
+                    if wait_for_detection_reset(
+                        tick,
+                        &detect_reset,
+                        &terminal,
+                        &state_events,
+                        pane_id,
+                    )
+                    .await
+                    {
+                        publish_codex_prompt_observation(
+                            &state_events,
+                            pane_id,
+                            Some(Agent::Codex),
+                            "",
+                            None,
+                            false,
+                            &mut last_codex_prompt_ready,
+                        )
+                        .await;
+                        agent_presence = AgentDetectionPresence::from_agent(None);
+                        state = AgentState::Unknown;
+                        last_visible_idle = false;
+                        last_foreground_pgid = None;
+                        has_process_probe = false;
+                        acquisition_started_at = None;
+                        last_content_change_at = None;
+                        pending_foreground_shell_clear = false;
+                        foreground_shell_exit_reported = false;
+                        release_was_active = false;
+                        pending_restore_probe = false;
+                        last_visible_blocker = false;
+                        last_visible_working = false;
+                        last_visible_signal_refresh = None;
+                        last_detection_text.clear();
+                        last_screen_scan_detection_content_seq = None;
+                        agent_startup_grace_until = None;
+                        pending_idle.clear();
+                        agent_job = AgentJobTracker::default();
                     }
 
                     let now = Instant::now();

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 // remains only for session-only/custom hook paths and fallback detection.
 // Process-exit updates clear matching hook authority before recomputing state.
 
-use crate::detect::{Agent, AgentState};
+use crate::detect::{Agent, AgentState, ProgramStatus};
 use crate::terminal::TerminalId;
 
 #[path = "metadata.rs"]
@@ -134,6 +134,8 @@ pub struct TerminalState {
     fallback_visible_blocker: bool,
     fallback_observed_at: Option<Instant>,
     pub hook_authority: Option<HookAuthority>,
+    program_status: Option<ProgramStatus>,
+    program_status_observed_at: Option<Instant>,
     pub agent_metadata: HashMap<String, AgentMetadata>,
     pub metadata_tokens: crate::metadata_tokens::MetadataTokens,
     pub persisted_agent_session: Option<crate::agent_resume::PersistedAgentSession>,
@@ -174,6 +176,8 @@ impl TerminalState {
             fallback_visible_blocker: false,
             fallback_observed_at: None,
             hook_authority: None,
+            program_status: None,
+            program_status_observed_at: None,
             agent_metadata: HashMap::new(),
             metadata_tokens: crate::metadata_tokens::MetadataTokens::default(),
             persisted_agent_session: None,
@@ -210,8 +214,8 @@ impl TerminalState {
         agent: Agent,
         now: Instant,
     ) -> TerminalStateMutation {
-        let starts_acquisition = !self
-            .should_ignore_detected_state_under_full_lifecycle_hook(Some(agent), false)
+        let starts_acquisition = self.program_status.is_none()
+            && !self.should_ignore_detected_state_under_full_lifecycle_hook(Some(agent), false)
             && !self.detected_state_observed_before_release_suppression(Some(agent), now);
         let mutation = self.set_detected_state_with_screen_signals_at(
             Some(agent),
@@ -252,6 +256,48 @@ impl TerminalState {
         self.state = snapshot.authority.state;
         self.hook_authority = Some(snapshot.authority);
         self.agent_process_acquisition_pending = snapshot.acquisition_pending;
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn handoff_program_status(
+        &self,
+        latest_report: Option<crate::pane::ProgramStatusReport>,
+    ) -> Option<crate::handoff_runtime::HandoffProgramStatus> {
+        // The PTY reader is paused, but its latest report may still be queued.
+        let status = match latest_report {
+            Some((at, status))
+                if self
+                    .program_status_observed_at
+                    .is_none_or(|applied| at > applied) =>
+            {
+                status
+            }
+            _ => self.program_status,
+        }?;
+        Some(crate::handoff_runtime::HandoffProgramStatus {
+            state: status.state,
+            agent: status
+                .agent
+                .map(crate::detect::agent_label)
+                .map(str::to_owned),
+        })
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn restore_handoff_program_status(
+        &mut self,
+        status: crate::handoff_runtime::HandoffProgramStatus,
+    ) {
+        self.set_program_status_at(
+            Some(ProgramStatus {
+                state: status.state,
+                agent: status
+                    .agent
+                    .as_deref()
+                    .and_then(crate::detect::parse_agent_label),
+            }),
+            Instant::now(),
+        );
     }
 
     pub(crate) fn finish_agent_process_acquisition(&mut self) -> bool {
@@ -356,6 +402,53 @@ impl TerminalState {
         .effective_state_change
     }
 
+    pub(crate) fn set_program_status_at(
+        &mut self,
+        status: Option<ProgramStatus>,
+        observed_at: Instant,
+    ) -> Option<TerminalStateMutation> {
+        if self
+            .program_status_observed_at
+            .is_some_and(|last| last > observed_at)
+        {
+            return None;
+        }
+        self.program_status_observed_at = Some(observed_at);
+        if self.program_status == status {
+            return None;
+        }
+        let now = Instant::now();
+        let previous_agent_label = self.effective_agent_label().map(str::to_string);
+        let previous_known_agent = self.effective_known_agent();
+        let previous_state = self.state;
+        let previous_presentation = self.effective_presentation_for_state_at(previous_state, now);
+        self.program_status = status;
+        if status.is_some() {
+            self.agent_process_acquisition_pending = false;
+        }
+        Some(TerminalStateMutation {
+            effective_state_change: self.recompute_effective_state(
+                previous_agent_label,
+                previous_known_agent,
+                previous_state,
+                previous_presentation,
+                now,
+            ),
+            session_ref_changed: false,
+            agent_released: false,
+        })
+    }
+
+    pub(crate) fn clear_program_status_on_exit(
+        &mut self,
+        observed_at: Instant,
+    ) -> Option<TerminalStateMutation> {
+        self.program_status?;
+        let mut mutation = self.set_program_status_at(None, observed_at)?;
+        mutation.agent_released = self.effective_agent_label().is_none();
+        Some(mutation)
+    }
+
     pub fn set_detected_state_with_screen_signals_at(
         &mut self,
         agent: Option<Agent>,
@@ -372,6 +465,17 @@ impl TerminalState {
         let previous_presentation = self.effective_presentation_for_state_at(previous_state, now);
         let previous_detected_agent = self.detected_agent;
         let previous_session = self.current_session_identity_for_persistence();
+        if process_exited
+            && self
+                .program_status
+                .is_some_and(|status| status.agent.is_none() || status.agent == agent)
+            && self
+                .program_status_observed_at
+                .is_none_or(|reported_at| reported_at <= now)
+        {
+            self.program_status = None;
+            self.program_status_observed_at = Some(now);
+        }
         let newer_custom_authority = process_exited
             && self.hook_authority.as_ref().is_some_and(|authority| {
                 crate::detect::parse_agent_label(&authority.agent_label) == agent
@@ -1874,9 +1978,12 @@ impl TerminalState {
         })
     }
 
-    /// A reporter that Herdr cannot also identify by process holds this pane,
-    /// so only the pane returning to its shell can tell Herdr it exited.
+    /// Look for an idle shell while a program or custom hook reports status.
     pub fn self_reported_agent_active(&self) -> bool {
+        self.program_status.is_some() || self.custom_hook_agent_active()
+    }
+
+    fn custom_hook_agent_active(&self) -> bool {
         self.hook_authority.as_ref().is_some_and(|authority| {
             crate::detect::parse_agent_label(&authority.agent_label).is_none()
         })
@@ -1888,8 +1995,8 @@ impl TerminalState {
         &mut self,
         observed_at: Instant,
     ) -> Option<TerminalStateMutation> {
-        if !self.self_reported_agent_active() || !self.hook_authority_not_newer_than(observed_at) {
-            return None;
+        if !self.custom_hook_agent_active() || !self.hook_authority_not_newer_than(observed_at) {
+            return self.clear_program_status_on_exit(observed_at);
         }
         let now = Instant::now();
         let previous_agent_label = self.effective_agent_label().map(str::to_string);
@@ -1897,6 +2004,14 @@ impl TerminalState {
         let previous_state = self.state;
         let previous_presentation = self.effective_presentation_for_state_at(previous_state, now);
         let previous_session = self.current_session_identity_for_persistence();
+        if self.program_status.is_some()
+            && self
+                .program_status_observed_at
+                .is_none_or(|at| at <= observed_at)
+        {
+            self.program_status = None;
+            self.program_status_observed_at = Some(observed_at);
+        }
         self.hook_authority = None;
         self.set_reported_resume(None);
         self.detected_agent = None;
@@ -1914,7 +2029,7 @@ impl TerminalState {
                 now,
             ),
             session_ref_changed: previous_session != current_session,
-            agent_released: true,
+            agent_released: self.program_status.is_none(),
         })
     }
 
@@ -2037,6 +2152,17 @@ impl TerminalState {
     }
 
     pub fn effective_agent_label(&self) -> Option<&str> {
+        if let Some(status) = self.program_status {
+            return status
+                .agent
+                .map(crate::detect::agent_label)
+                .or_else(|| self.fallback_agent_label())
+                .or(Some("agent"));
+        }
+        self.fallback_agent_label()
+    }
+
+    fn fallback_agent_label(&self) -> Option<&str> {
         self.hook_authority
             .as_ref()
             .filter(|authority| self.hook_authority_is_effective(authority))
@@ -2325,6 +2451,8 @@ impl TerminalState {
     }
 
     pub fn clear_agent_runtime_identity_after_respawn(&mut self) {
+        self.program_status = None;
+        self.program_status_observed_at = Some(Instant::now());
         self.detected_agent = None;
         self.fallback_state = AgentState::Unknown;
         self.fallback_visible_blocker = false;
@@ -2409,7 +2537,9 @@ impl TerminalState {
         previous_presentation: EffectivePresentation,
         now: Instant,
     ) -> Option<EffectiveStateChange> {
-        let state = if self.visible_blocker_overrides_hook() {
+        let state = if let Some(status) = self.program_status {
+            status.state
+        } else if self.visible_blocker_overrides_hook() {
             AgentState::Blocked
         } else {
             self.hook_authority
@@ -2479,6 +2609,78 @@ mod tests {
             agent: agent_label.into(),
             session_ref,
         });
+    }
+
+    #[test]
+    fn program_status_overrides_screen_and_hook_until_cleared() {
+        let mut terminal = test_terminal();
+        let now = Instant::now();
+        terminal.set_detected_state(Some(Agent::Pi), AgentState::Working);
+        terminal.set_program_status_at(
+            Some(ProgramStatus {
+                state: AgentState::Blocked,
+                agent: None,
+            }),
+            now,
+        );
+        assert_eq!(terminal.effective_known_agent(), Some(Agent::Pi));
+        assert_eq!(terminal.state, AgentState::Blocked);
+
+        terminal.set_hook_authority("test".into(), "pi".into(), AgentState::Idle, None, None);
+        terminal.set_detected_state(Some(Agent::Pi), AgentState::Working);
+        assert_eq!(terminal.state, AgentState::Blocked);
+
+        terminal.set_program_status_at(None, now + Duration::from_millis(1));
+        assert_eq!(terminal.state, AgentState::Idle);
+    }
+
+    #[test]
+    fn program_status_identifies_unknown_process_and_releases_on_exit() {
+        let mut terminal = test_terminal();
+        let now = Instant::now();
+        let status = ProgramStatus {
+            state: AgentState::Working,
+            agent: Some(Agent::Amp),
+        };
+        terminal.set_program_status_at(Some(status), now);
+        assert_eq!(terminal.detected_agent, None);
+        assert_eq!(terminal.effective_known_agent(), Some(Agent::Amp));
+        assert_eq!(terminal.state, AgentState::Working);
+
+        let exited_at = now + Duration::from_millis(1);
+        terminal.set_detected_state_with_screen_signals_at(
+            Some(Agent::Amp),
+            AgentState::Idle,
+            false,
+            false,
+            false,
+            true,
+            exited_at,
+        );
+        assert_eq!(terminal.effective_agent_label(), None);
+        assert_eq!(terminal.state, AgentState::Idle);
+
+        terminal.set_program_status_at(Some(status), now);
+        assert_eq!(terminal.effective_agent_label(), None);
+        assert_eq!(terminal.state, AgentState::Idle);
+    }
+
+    #[test]
+    fn shell_return_does_not_clear_a_newer_program_status() {
+        let mut terminal = test_terminal();
+        let observed_at = Instant::now();
+        let reported_at = observed_at + Duration::from_millis(1);
+        let status = ProgramStatus {
+            state: AgentState::Blocked,
+            agent: Some(Agent::Amp),
+        };
+        terminal.set_program_status_at(Some(status), reported_at);
+
+        assert!(terminal.clear_self_reported_agent(observed_at).is_none());
+        assert_eq!(terminal.state, AgentState::Blocked);
+        let release = terminal.clear_self_reported_agent(reported_at).unwrap();
+        assert!(release.agent_released);
+        assert_eq!(terminal.state, AgentState::Unknown);
     }
 
     #[test]

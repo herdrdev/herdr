@@ -1,4 +1,4 @@
-use std::collections::hash_map::DefaultHasher;
+use std::collections::{hash_map::DefaultHasher, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -8,10 +8,11 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::{layout::Rect, Frame};
 #[cfg(any(unix, test))]
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use tracing::{debug, error, warn};
 use unicode_width::UnicodeWidthStr;
 
+use crate::detect::ProgramStatus;
 use crate::layout::PaneId;
 use crate::protocol::CellData;
 
@@ -35,12 +36,15 @@ use super::{
         current_transient_default_color_owner, parse_reported_cwd,
         restore_host_terminal_theme_if_needed, write_host_terminal_theme_selective,
         AgentOscStateTracker, DefaultColorEvent, DefaultColorEventTracker, DefaultColorOscTracker,
-        DefaultColorQuery, DefaultColorTrackedEvent, OscDebugTracker,
+        DefaultColorQuery, DefaultColorTrackedEvent, OscDebugTracker, ProgramStatusQuery,
     },
     xtgettcap::{C1XtgettcapQueryTracker, C1XtgettcapResponse},
 };
 
 const DEFAULT_DETECTION_ROWS: usize = 24;
+const MAX_QUEUED_PROGRAM_STATUS_REPORTS: usize = 64;
+const PROGRAM_STATUS_REPLY_PREFIX: &[u8] =
+    b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth";
 const KITTY_GRAPHICS_REDRAW_SETTLE: Duration = Duration::from_millis(20);
 const CURSOR_POSITION_SETTLE_ENABLED: bool = cfg!(windows);
 const MODE_MOUSE_X10: u16 = 9;
@@ -170,6 +174,7 @@ pub(crate) struct ProcessBytesResult {
     pub clipboard_writes: Vec<Vec<u8>>,
     pub reported_cwd: Option<std::path::PathBuf>,
     pub terminal_responses: Vec<Bytes>,
+    pub program_status_reports: Vec<Option<ProgramStatus>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -220,13 +225,65 @@ pub(crate) struct GhosttyPaneCore {
     windows_powershell_prompt_cwd_reporting: bool,
 }
 
+pub(crate) type ProgramStatusReport = (Instant, Option<ProgramStatus>);
+
+#[derive(Default)]
+struct ProgramStatusInbox {
+    reports: VecDeque<ProgramStatusReport>,
+    #[cfg(unix)]
+    latest: Option<ProgramStatusReport>,
+}
+
 pub(crate) struct PaneTerminal {
     pub(crate) ghostty: GhosttyPaneTerminal,
+    program_status: Mutex<ProgramStatusInbox>,
+    pub(super) program_status_ready: Notify,
 }
 
 impl PaneTerminal {
     pub(crate) fn new(ghostty: GhosttyPaneTerminal) -> Self {
-        Self { ghostty }
+        Self {
+            ghostty,
+            program_status: Mutex::default(),
+            program_status_ready: Notify::new(),
+        }
+    }
+
+    pub(super) fn queue_program_status_reports(&self, reports: Vec<Option<ProgramStatus>>) {
+        if reports.is_empty() {
+            return;
+        }
+        let mut inbox = self
+            .program_status
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        for status in reports {
+            // Keep the latest state even if the server falls behind the PTY.
+            if inbox.reports.len() == MAX_QUEUED_PROGRAM_STATUS_REPORTS {
+                inbox.reports.pop_front();
+            }
+            let report = (Instant::now(), status);
+            inbox.reports.push_back(report);
+            #[cfg(unix)]
+            {
+                inbox.latest = Some(report);
+            }
+        }
+        drop(inbox);
+        self.program_status_ready.notify_one();
+    }
+
+    pub(super) fn take_program_status_reports(&self) -> VecDeque<ProgramStatusReport> {
+        let mut inbox = self
+            .program_status
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        std::mem::take(&mut inbox.reports)
+    }
+
+    #[cfg(unix)]
+    pub(super) fn latest_program_status_report(&self) -> Option<ProgramStatusReport> {
+        self.program_status.lock().ok()?.latest
     }
 
     pub fn process_pty_bytes(
@@ -1368,6 +1425,7 @@ impl GhosttyPaneTerminal {
                 clipboard_writes: Vec::new(),
                 reported_cwd: None,
                 terminal_responses: Vec::new(),
+                program_status_reports: Vec::new(),
             };
         };
 
@@ -1405,7 +1463,24 @@ impl GhosttyPaneTerminal {
         let c1_xtgettcap_responses = core.c1_xtgettcap_tracker.drain_pending();
         core.decscusr_tracker.observe(bytes);
         let in_progress_default_color_event = core.default_color_event_tracker.in_progress_event();
-        let default_color_events = core.default_color_event_tracker.drain_pending();
+        let ordered_events = core
+            .default_color_event_tracker
+            .drain_pending()
+            .into_iter()
+            .map(OrderedTerminalEvent::Color)
+            .chain(
+                c1_xtgettcap_responses
+                    .into_iter()
+                    .map(OrderedTerminalEvent::C1),
+            )
+            .chain(
+                core.agent_osc_state
+                    .take_status_queries()
+                    .into_iter()
+                    .map(OrderedTerminalEvent::ProgramStatus),
+            )
+            .collect();
+        let program_status_reports = core.agent_osc_state.take_status_reports();
         let synchronized_output_before = core
             .terminal
             .mode_get(crate::ghostty::MODE_SYNCHRONIZED_OUTPUT)
@@ -1414,9 +1489,8 @@ impl GhosttyPaneTerminal {
         self.write_pty_bytes_with_ordered_responses(
             &mut core,
             bytes,
-            default_color_events,
+            ordered_events,
             in_progress_default_color_event,
-            c1_xtgettcap_responses,
             &mut terminal_responses,
         );
         let terminal_bells = core.terminal.take_bell_count();
@@ -1485,6 +1559,7 @@ impl GhosttyPaneTerminal {
             clipboard_writes,
             reported_cwd,
             terminal_responses,
+            program_status_reports,
         }
     }
 
@@ -1492,26 +1567,15 @@ impl GhosttyPaneTerminal {
         &self,
         core: &mut GhosttyPaneCore,
         bytes: &[u8],
-        default_color_events: Vec<DefaultColorTrackedEvent>,
+        mut events: Vec<OrderedTerminalEvent>,
         in_progress_default_color_event: Option<DefaultColorEvent>,
-        c1_xtgettcap_responses: Vec<C1XtgettcapResponse>,
         terminal_responses: &mut Vec<Bytes>,
     ) {
-        // Only legacy C1 replies need merging; ordinary XTGETTCAP remains native.
-        let mut events: Vec<_> = default_color_events
-            .into_iter()
-            .map(OrderedColorOrC1Event::Color)
-            .chain(
-                c1_xtgettcap_responses
-                    .into_iter()
-                    .map(OrderedColorOrC1Event::C1),
-            )
-            .collect();
-        events.sort_by_key(OrderedColorOrC1Event::end_offset);
+        events.sort_by_key(OrderedTerminalEvent::end_offset);
         let mut written = 0;
         for event in events {
             let end_offset = event.end_offset().min(bytes.len());
-            if matches!(&event, OrderedColorOrC1Event::C1(response) if response.suppress_native) {
+            if matches!(&event, OrderedTerminalEvent::C1(response) if response.suppress_native) {
                 // Suppress only the unhook byte's replies, not earlier native queries.
                 let prefix_end = end_offset.saturating_sub(1).max(written);
                 if prefix_end > written {
@@ -1527,7 +1591,7 @@ impl GhosttyPaneTerminal {
                 written = end_offset;
             }
             match event {
-                OrderedColorOrC1Event::Color(event) => {
+                OrderedTerminalEvent::Color(event) => {
                     let replacement = respond_to_default_color_event(core, event.event);
                     if replacement.is_some() {
                         remove_last_matching_libghostty_color_reply(
@@ -1538,7 +1602,7 @@ impl GhosttyPaneTerminal {
                     terminal_responses.extend(libghostty_responses);
                     terminal_responses.extend(replacement);
                 }
-                OrderedColorOrC1Event::C1(response) => {
+                OrderedTerminalEvent::C1(response) => {
                     if response.suppress_native {
                         libghostty_responses.retain(|reply| {
                             !reply.starts_with(b"\x1bP1+r") && !reply.starts_with(b"\x1bP0+r")
@@ -1548,6 +1612,16 @@ impl GhosttyPaneTerminal {
                     if !response.suppress_native {
                         terminal_responses.push(response.bytes);
                     }
+                }
+                OrderedTerminalEvent::ProgramStatus(query) => {
+                    terminal_responses.extend(libghostty_responses);
+                    let terminator = if query.bel {
+                        b"\x07".as_slice()
+                    } else {
+                        b"\x1b\\"
+                    };
+                    terminal_responses
+                        .push([PROGRAM_STATUS_REPLY_PREFIX, terminator].concat().into());
                 }
             }
         }
@@ -3354,16 +3428,18 @@ fn ghostty_cell_style(
     style.add_modifier(modifiers)
 }
 
-enum OrderedColorOrC1Event {
+enum OrderedTerminalEvent {
     Color(DefaultColorTrackedEvent),
     C1(C1XtgettcapResponse),
+    ProgramStatus(ProgramStatusQuery),
 }
 
-impl OrderedColorOrC1Event {
+impl OrderedTerminalEvent {
     fn end_offset(&self) -> usize {
         match self {
             Self::Color(event) => event.end_offset,
             Self::C1(response) => response.end_offset,
+            Self::ProgramStatus(query) => query.end_offset,
         }
     }
 }
@@ -7202,6 +7278,69 @@ mod tests {
         assert!(!core.child_default_background_changed);
         drop(core);
         assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn program_status_query_replies_before_later_device_attributes() {
+        let (tx, _rx) = mpsc::channel(4);
+        let terminal = crate::ghostty::Terminal::new(20, 5, 0).unwrap();
+        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
+        let pane_id = PaneId::from_raw(1);
+        let earlier = pane.process_pty_bytes(pane_id, 0, b"\x1b[c\x1b]7501;?\x1b", &tx);
+        assert_eq!(earlier.terminal_responses.len(), 1);
+        let da = &earlier.terminal_responses[0];
+        assert!(da.starts_with(b"\x1b[?") && da.ends_with(b"c"));
+
+        let result = pane.process_pty_bytes(pane_id, 0, b"\\\x1b[c\x1b]7501;?\x07", &tx);
+        let prefix = PROGRAM_STATUS_REPLY_PREFIX;
+        assert_eq!(
+            result.terminal_responses,
+            [
+                Bytes::from([prefix, b"\x1b\\"].concat()),
+                da.clone(),
+                Bytes::from([prefix, b"\x07"].concat()),
+            ]
+        );
+        assert!(result.program_status_reports.is_empty());
+    }
+
+    #[test]
+    fn program_status_reports_only_root_states_and_clear() {
+        use crate::detect::{Agent, AgentState};
+
+        let (tx, _rx) = mpsc::channel(4);
+        let terminal = crate::ghostty::Terminal::new(20, 5, 0).unwrap();
+        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
+        let result = pane.process_pty_bytes(
+            PaneId::from_raw(1),
+            0,
+            b"\x1b]7501;state=working:app=claude-code\x1b\\\
+              \x1b]7501;state=clear:id=child\x07\
+              \x1b]7501;state=bogus\x07\
+              \x1b]7501;state=blocked:kind=permission:id=:app=pi\x07\
+              \x1b]7501;state=done:app=pi\x07\
+              \x1b]7501;state=clear\x1b\\",
+            &tx,
+        );
+        assert_eq!(
+            result.program_status_reports,
+            [
+                Some(ProgramStatus {
+                    state: AgentState::Working,
+                    agent: Some(Agent::Claude)
+                }),
+                Some(ProgramStatus {
+                    state: AgentState::Blocked,
+                    agent: Some(Agent::Pi)
+                }),
+                Some(ProgramStatus {
+                    state: AgentState::Idle,
+                    agent: Some(Agent::Pi)
+                }),
+                None,
+            ]
+        );
+        assert!(result.terminal_responses.is_empty());
     }
 
     #[test]

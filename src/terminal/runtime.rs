@@ -55,6 +55,11 @@ impl TerminalRuntime {
     }
 
     #[cfg(unix)]
+    pub(crate) fn latest_program_status_report(&self) -> Option<crate::pane::ProgramStatusReport> {
+        self.0.latest_program_status_report()
+    }
+
+    #[cfg(unix)]
     pub fn handoff_history_ansi(&self) -> Option<String> {
         self.0.handoff_history_ansi()
     }

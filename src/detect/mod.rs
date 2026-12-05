@@ -19,6 +19,13 @@ pub enum AgentState {
     Unknown,
 }
 
+/// The root agent status a program reported through OSC 7501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProgramStatus {
+    pub state: AgentState,
+    pub agent: Option<Agent>,
+}
+
 /// Screen-derived agent state plus confidence metadata used for source arbitration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AgentDetection {
