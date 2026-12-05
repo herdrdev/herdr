@@ -152,6 +152,7 @@ impl App {
             self.state.pane_borders,
             self.state.pane_gaps,
             self.state.pane_outer_borders,
+            self.state.pane_max_width,
         );
 
         if self.state.active == Some(ws_idx)
@@ -324,6 +325,7 @@ fn derived_pending_agent_resume_pane_infos(
     pane_borders: crate::config::PaneBordersConfig,
     pane_gaps: bool,
     pane_outer_borders: bool,
+    pane_max_width: Option<std::num::NonZeroU16>,
 ) -> Vec<crate::layout::PaneInfo> {
     crate::ui::apply_pane_chrome(
         tab.layout.panes(terminal_area),
@@ -334,23 +336,11 @@ fn derived_pending_agent_resume_pane_infos(
     .into_iter()
     .map(|mut info| {
         let pane_inner = crate::ui::pane_inner_rect(info.rect, info.borders);
-        info.inner_rect = stable_terminal_inner_rect(pane_inner);
+        // Pending resumes always reserve the scrollbar column.
+        info.inner_rect = crate::ui::terminal_inner_rect_for(pane_inner, true, pane_max_width);
         info
     })
     .collect()
-}
-
-fn stable_terminal_inner_rect(pane_inner: Rect) -> Rect {
-    if pane_inner.width <= 4 {
-        return pane_inner;
-    }
-
-    Rect::new(
-        pane_inner.x,
-        pane_inner.y,
-        pane_inner.width.saturating_sub(1),
-        pane_inner.height,
-    )
 }
 
 fn shell_command_from_argv(argv: &[String]) -> Option<String> {
@@ -895,6 +885,21 @@ mod tests {
         for (_, runtime) in app.terminal_runtimes.drain() {
             runtime.shutdown();
         }
+    }
+
+    #[test]
+    fn pending_agent_resume_size_caps_columns_at_pane_max_width() {
+        let workspace = crate::workspace::Workspace::test_new("capped");
+        let infos = derived_pending_agent_resume_pane_infos(
+            &workspace.tabs[0],
+            ratatui::layout::Rect::new(0, 0, 100, 30),
+            crate::config::PaneBordersConfig::Auto,
+            true,
+            true,
+            std::num::NonZeroU16::new(40),
+        );
+
+        assert_eq!(infos[0].inner_rect.width, 40);
     }
 
     #[cfg(unix)]
