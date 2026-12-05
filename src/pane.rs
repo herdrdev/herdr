@@ -308,6 +308,83 @@ async fn publish_agent_process_detected_event(
     }
 }
 
+/// Follows the command in a pane's foreground job so a tab can be named after
+/// it. Only a change of foreground process group costs a process lookup, plus
+/// one confirming lookup on the next observation: a shell hands the terminal to
+/// its forked child before that child execs the command, so the first lookup
+/// can still read the shell's name.
+#[derive(Debug, Default)]
+struct ForegroundCommandTracker {
+    process_group_id: Option<u32>,
+    confirm_pending: bool,
+    reported: Option<Option<String>>,
+}
+
+impl ForegroundCommandTracker {
+    /// Returns the foreground command when it differs from the last one reported.
+    fn observe(
+        &mut self,
+        process_group_id: Option<u32>,
+        lookup: impl FnOnce() -> Option<String>,
+    ) -> Option<Option<String>> {
+        let group_changed = process_group_id != self.process_group_id;
+        if !group_changed && !self.confirm_pending {
+            return None;
+        }
+        self.confirm_pending = group_changed;
+        self.process_group_id = process_group_id;
+        let command = process_group_id.and_then(|_| lookup());
+        if self.reported.as_ref() == Some(&command) {
+            return None;
+        }
+        self.reported = Some(command.clone());
+        Some(command)
+    }
+}
+
+/// The job's leader unless it is a shell, otherwise its first member that is
+/// not a shell. A shell alone at its prompt runs no command. Falling through to
+/// other members also names `sh -c cmd` panes and pipelines whose leader exited.
+fn foreground_command_in_job(job: &crate::platform::ForegroundJob) -> Option<String> {
+    let leader = job
+        .processes
+        .iter()
+        .filter(|process| process.pid == job.process_group_id);
+    let members = job
+        .processes
+        .iter()
+        .filter(|process| process.pid != job.process_group_id);
+    leader
+        .chain(members)
+        .map(|process| process.name.as_str())
+        .find(|name| !name.is_empty() && !crate::platform::is_pane_shell_process_name(name))
+        .map(str::to_owned)
+}
+
+async fn publish_foreground_command(
+    tracker: &mut ForegroundCommandTracker,
+    process_group_id: Option<u32>,
+    pane_pid: u32,
+    state_events: &mpsc::Sender<AppEvent>,
+    pane_id: PaneId,
+) {
+    let Some(command) = tracker.observe(process_group_id, || {
+        foreground_command_in_job(&crate::detect::foreground_job(pane_pid)?)
+    }) else {
+        return;
+    };
+    if let Err(e) = state_events
+        .send(AppEvent::ForegroundCommandChanged { pane_id, command })
+        .await
+    {
+        warn!(
+            pane = pane_id.raw(),
+            err = %e,
+            "failed to deliver ForegroundCommandChanged event"
+        );
+    }
+}
+
 async fn publish_codex_prompt_observation(
     state_events: &mpsc::Sender<AppEvent>,
     pane_id: PaneId,
@@ -967,6 +1044,7 @@ fn spawn_basic_detection_task(
         let mut last_codex_prompt_ready = false;
         let mut last_self_reported_shell_check = None;
         let mut agent_job = AgentJobTracker::default();
+        let mut foreground_command = ForegroundCommandTracker::default();
 
         loop {
             let sleep_duration = if pending_idle.active() {
@@ -1028,6 +1106,14 @@ fn spawn_basic_detection_task(
             let foreground_pgid = (pid > 0)
                 .then(|| crate::detect::foreground_process_group_id(pid))
                 .flatten();
+            publish_foreground_command(
+                &mut foreground_command,
+                foreground_pgid,
+                pid,
+                &state_events,
+                pane_id,
+            )
+            .await;
             let process_group_changed =
                 foreground_group_changed(foreground_pgid, last_foreground_pgid);
             let should_check_process = pid > 0 && {
@@ -2893,6 +2979,7 @@ impl PaneRuntime {
                 let mut last_codex_prompt_ready = false;
                 let mut last_self_reported_shell_check = None;
                 let mut agent_job = AgentJobTracker::default();
+                let mut foreground_command = ForegroundCommandTracker::default();
 
                 tokio::time::sleep(Duration::from_millis(50)).await;
 
@@ -2992,6 +3079,14 @@ impl PaneRuntime {
                         (_, true) => detect::foreground_process_group_id(pid),
                         _ => last_foreground_pgid,
                     };
+                    publish_foreground_command(
+                        &mut foreground_command,
+                        foreground_pgid,
+                        pid,
+                        &state_events,
+                        pane_id,
+                    )
+                    .await;
                     #[cfg(windows)]
                     if pid > 0 && foreground_observation_due {
                         let retry =
@@ -5566,6 +5661,74 @@ mod tests {
                 ForegroundShellAgentAction::HoldBackgroundAgent
             );
         }
+    }
+
+    #[test]
+    fn foreground_command_is_looked_up_on_group_change_and_confirmed_once() {
+        let mut tracker = ForegroundCommandTracker::default();
+        let lookups = std::cell::Cell::new(0);
+        let lookup = |command: Option<&'static str>| {
+            let lookups = &lookups;
+            move || {
+                lookups.set(lookups.get() + 1);
+                command.map(str::to_owned)
+            }
+        };
+
+        assert_eq!(tracker.observe(Some(10), lookup(None)), Some(None));
+        assert_eq!(tracker.observe(Some(10), lookup(None)), None);
+        assert_eq!(tracker.observe(Some(10), lookup(None)), None);
+        assert_eq!(lookups.get(), 2);
+
+        // The shell's fork owns the terminal before it execs the command.
+        assert_eq!(tracker.observe(Some(20), lookup(None)), None);
+        assert_eq!(
+            tracker.observe(Some(20), lookup(Some("nvim"))),
+            Some(Some("nvim".into()))
+        );
+        assert_eq!(tracker.observe(Some(20), lookup(Some("nvim"))), None);
+        assert_eq!(lookups.get(), 4);
+
+        assert_eq!(tracker.observe(Some(10), lookup(None)), Some(None));
+    }
+
+    #[test]
+    fn foreground_command_skips_shells_in_the_job() {
+        let job = |process_group_id, names: &[(u32, &str)]| crate::platform::ForegroundJob {
+            process_group_id,
+            processes: names
+                .iter()
+                .map(|&(pid, name)| crate::platform::ForegroundProcess {
+                    pid,
+                    name: name.into(),
+                    argv0: None,
+                    argv: None,
+                    cmdline: None,
+                })
+                .collect(),
+        };
+
+        // A shell at its prompt.
+        assert_eq!(foreground_command_in_job(&job(10, &[(10, "bash")])), None);
+        // A command the shell started, or one it was replaced by with exec.
+        assert_eq!(
+            foreground_command_in_job(&job(20, &[(20, "nvim")])).as_deref(),
+            Some("nvim")
+        );
+        // `sh -c cmd` keeps the shell leading the job.
+        assert_eq!(
+            foreground_command_in_job(&job(10, &[(31, "make"), (10, "sh")])).as_deref(),
+            Some("make")
+        );
+        // The leader names a pipeline while it lives, its other members after.
+        assert_eq!(
+            foreground_command_in_job(&job(40, &[(41, "less"), (40, "git")])).as_deref(),
+            Some("git")
+        );
+        assert_eq!(
+            foreground_command_in_job(&job(40, &[(41, "less")])).as_deref(),
+            Some("less")
+        );
     }
 
     #[test]

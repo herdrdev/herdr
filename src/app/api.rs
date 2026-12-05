@@ -50,6 +50,23 @@ impl App {
                 self.handle_internal_event(ev);
                 false
             }
+            ev @ AppEvent::ForegroundCommandChanged { pane_id, .. } => {
+                // Commands come and go in every pane; only a tab name that
+                // reads differently needs a frame.
+                let tab = self
+                    .state
+                    .workspaces
+                    .iter()
+                    .enumerate()
+                    .find_map(|(ws_idx, ws)| Some((ws_idx, ws.find_tab_index_for_pane(pane_id)?)));
+                let label = |app: &Self| {
+                    let (ws_idx, tab_idx) = tab?;
+                    app.state.tab_display_name(ws_idx, tab_idx)
+                };
+                let before = label(self);
+                self.handle_internal_event(ev);
+                label(self) != before
+            }
             ev => {
                 self.handle_internal_event(ev);
                 true
@@ -468,7 +485,7 @@ impl App {
 
         let workspace_label = ws.display_name_from(&self.state.terminals, &self.terminal_runtimes);
         let context = crate::app::actions::notification_context(
-            ws,
+            &self.state,
             &workspace_label,
             update.ws_idx,
             update.pane_id,
@@ -773,7 +790,7 @@ impl App {
             let workspace_label =
                 ws.display_name_from(&self.state.terminals, &self.terminal_runtimes);
             let context = crate::app::actions::notification_context(
-                ws,
+                &self.state,
                 &workspace_label,
                 ws_idx,
                 delivery.pane_id,

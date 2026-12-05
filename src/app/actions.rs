@@ -147,15 +147,16 @@ fn sound_for_toast_kind(
 }
 
 pub fn notification_context(
-    ws: &crate::workspace::Workspace,
+    state: &AppState,
     workspace_label: &str,
     ws_idx: usize,
     pane_id: PaneId,
 ) -> String {
     let mut context = format!("{} · {}", workspace_label, ws_idx + 1);
+    let ws = &state.workspaces[ws_idx];
     if ws.tabs.len() > 1 {
         if let Some(tab_idx) = ws.find_tab_index_for_pane(pane_id) {
-            if let Some(label) = ws.tab_display_name(tab_idx) {
+            if let Some(label) = state.tab_display_name(ws_idx, tab_idx) {
                 context.push_str(&format!(" · {label}"));
             }
         }
@@ -612,6 +613,14 @@ impl AppState {
             .and_then(|ws| ws.tabs.get(tab_idx))
             .map(|tab| tab.layout.pane_ids())
             .unwrap_or_default()
+    }
+
+    pub fn tab_display_name(&self, ws_idx: usize, tab_idx: usize) -> Option<String> {
+        self.workspaces.get(ws_idx)?.tab_display_name_from(
+            tab_idx,
+            self.auto_tab_name,
+            &self.terminals,
+        )
     }
 
     pub(crate) fn terminal_id_for_pane(
@@ -1460,6 +1469,19 @@ impl AppState {
                 })
                 .into_iter()
                 .collect(),
+            AppEvent::ForegroundCommandChanged { pane_id, command } => {
+                let terminal_id = self
+                    .workspaces
+                    .iter()
+                    .find_map(|ws| ws.pane_state(pane_id))
+                    .map(|pane| pane.attached_terminal_id.clone());
+                if let Some(terminal) =
+                    terminal_id.and_then(|terminal_id| self.terminals.get_mut(&terminal_id))
+                {
+                    terminal.foreground_command = command;
+                }
+                Vec::new()
+            }
             AppEvent::CodexPromptObserved { pane_id, ready } => self
                 .update_terminal_state(pane_id, |terminal| {
                     terminal.observe_codex_prompt_ready(ready)
@@ -1962,8 +1984,7 @@ impl AppState {
         let build_toast = || {
             let workspace_label =
                 self.workspaces[ws_idx].display_name_from_terminals(&self.terminals);
-            let context =
-                notification_context(&self.workspaces[ws_idx], &workspace_label, ws_idx, pane_id);
+            let context = notification_context(self, &workspace_label, ws_idx, pane_id);
             ToastNotification {
                 kind,
                 title: format!(
@@ -2173,7 +2194,7 @@ mod tests {
         let root = state.workspaces[0].tabs[0].root_pane;
 
         assert_eq!(
-            notification_context(&state.workspaces[0], "__herdr_projects__", 0, root),
+            notification_context(&state, "__herdr_projects__", 0, root),
             "__herdr_projects__ · 1"
         );
     }
@@ -4122,6 +4143,37 @@ mod tests {
         let terminal = &state.terminals[&terminal_id];
         assert!(terminal.hook_authority.is_none());
         assert_eq!(terminal.state, AgentState::Unknown);
+    }
+
+    #[test]
+    fn command_tab_names_follow_the_focused_pane_and_yield_to_custom_names() {
+        let mut state = app_with_workspaces(&["active"]);
+        let left = state.workspaces[0].tabs[0].root_pane;
+        let right = state.workspaces[0].test_split(Direction::Horizontal);
+        state.ensure_test_terminals();
+        for (pane_id, command) in [(left, "nvim"), (right, "claude")] {
+            state.handle_app_event(AppEvent::ForegroundCommandChanged {
+                pane_id,
+                command: Some(command.into()),
+            });
+        }
+
+        assert_eq!(state.tab_display_name(0, 0).as_deref(), Some("1"));
+
+        state.auto_tab_name = crate::config::AutoTabNameConfig::Command;
+        assert_eq!(state.tab_display_name(0, 0).as_deref(), Some("claude"));
+
+        state.workspaces[0].tabs[0].layout.focus_pane(left);
+        assert_eq!(state.tab_display_name(0, 0).as_deref(), Some("nvim"));
+
+        state.handle_app_event(AppEvent::ForegroundCommandChanged {
+            pane_id: left,
+            command: None,
+        });
+        assert_eq!(state.tab_display_name(0, 0).as_deref(), Some("1"));
+
+        state.workspaces[0].tabs[0].set_custom_name("editor".into());
+        assert_eq!(state.tab_display_name(0, 0).as_deref(), Some("editor"));
     }
 
     #[test]
