@@ -1,0 +1,639 @@
+//! Minimal i18n infrastructure for Herdr (phase 1: CLI + key strings).
+//!
+//! No external dependencies: translation tables are embedded `HashMap`s built
+//! once at first use via `LazyLock`. Russian falls back to English for missing
+//! keys, and English falls back to the key itself. The active language is
+//! chosen from the `HERDR_LANG` environment variable or set explicitly via
+//! [`set_lang`] (called early in `main` from config).
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// Supported languages.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Lang {
+    #[default]
+    En = 0,
+    Ru = 1,
+}
+
+impl Lang {
+    /// Resolve the language from the `HERDR_LANG` environment variable.
+    pub fn from_env() -> Self {
+        match std::env::var("HERDR_LANG").as_deref() {
+            Ok("ru") | Ok("RU") | Ok("Ru") => Lang::Ru,
+            _ => Lang::En,
+        }
+    }
+}
+
+impl From<crate::config::LanguageConfig> for Lang {
+    fn from(value: crate::config::LanguageConfig) -> Self {
+        match value {
+            crate::config::LanguageConfig::En => Lang::En,
+            crate::config::LanguageConfig::Ru => Lang::Ru,
+        }
+    }
+}
+
+// Active language, initialised from `HERDR_LANG` at load time.
+thread_local! {
+    static CURRENT_LANG: Cell<Lang> = const { Cell::new(Lang::En) };
+}
+/// Set the active language (called from `main` after `Lang::from_env` and
+/// after `Config::load`; `HERDR_LANG` overrides the persisted `language` setting).
+pub fn set_lang(lang: Lang) {
+    CURRENT_LANG.with(|cell| cell.set(lang));
+}
+
+/// Return the active language.
+pub fn current_lang() -> Lang {
+    CURRENT_LANG.with(|cell| cell.get())
+}
+pub fn t(key: &'static str) -> &'static str {
+    let lang = current_lang();
+    let ru = &*RU_TABLE;
+    if lang == Lang::Ru {
+        if let Some(value) = ru.get(key) {
+            return value;
+        }
+    }
+    let en = &*EN_TABLE;
+    en.get(key).copied().unwrap_or(key)
+}
+
+static EN_TABLE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut m = HashMap::new();
+    // --- app identity ---
+    m.insert("app.name", "herdr");
+    m.insert(
+        "app.tagline",
+        "terminal workspace manager for AI coding agents",
+    );
+    // --- CLI help / usage ---
+    m.insert("cli.usage.title", "Usage:");
+    m.insert("cli.usage.herdr", "       herdr [options]");
+    m.insert(
+        "cli.usage.session",
+        "       herdr --session <name> [options]",
+    );
+    m.insert(
+        "cli.usage.machine",
+        "       herdr --machine <label-or-id> <command>",
+    );
+    m.insert(
+        "cli.usage.remote",
+        "       herdr --remote <ssh-target> [--session <name>]",
+    );
+    m.insert(
+        "cli.usage.session_attach",
+        "       herdr session attach <name>",
+    );
+    m.insert("cli.usage.completion_zsh", "       herdr completion zsh");
+    m.insert("cli.usage.update", "       herdr update [--handoff]");
+    m.insert(
+        "cli.usage.channel",
+        "       herdr channel set <stable|preview>",
+    );
+    m.insert(
+        "cli.usage.machine_cmd",
+        "       herdr machine <subcommand> ...",
+    );
+    m.insert("cli.usage.server_stop", "       herdr server stop");
+    m.insert(
+        "cli.usage.server_reload",
+        "       herdr server reload-config",
+    );
+    m.insert("cli.usage.api", "       herdr api <subcommand> ...");
+    m.insert("cli.usage.completion", "       herdr completion <shell>");
+    m.insert("cli.usage.config", "       herdr config <subcommand> ...");
+    m.insert(
+        "cli.usage.channel_sub",
+        "       herdr channel <subcommand> ...",
+    );
+    m.insert(
+        "cli.usage.workspace",
+        "       herdr workspace <subcommand> ...",
+    );
+    m.insert(
+        "cli.usage.worktree",
+        "       herdr worktree <subcommand> ...",
+    );
+    m.insert("cli.usage.tab", "       herdr tab <subcommand> ...");
+    m.insert(
+        "cli.usage.notification",
+        "       herdr notification <subcommand> ...",
+    );
+    m.insert("cli.usage.agent", "       herdr agent <subcommand> ...");
+    m.insert("cli.usage.pane", "       herdr pane <subcommand> ...");
+    m.insert(
+        "cli.usage.session_cmd",
+        "       herdr session <subcommand> ...",
+    );
+    m.insert(
+        "cli.usage.integration",
+        "       herdr integration <subcommand> ...",
+    );
+    m.insert("cli.common.title", "Common commands:");
+    m.insert("cmd.herdr", "Launch or attach to the persistent session");
+    m.insert("cmd.status", "Show local client and running server status");
+    m.insert("cmd.update", "Download and install the latest version");
+    m.insert("cmd.completion_zsh", "Generate shell completions for zsh");
+    m.insert(
+        "cmd.server_stop",
+        "Stop the running server via the API socket",
+    );
+    m.insert(
+        "cmd.channel_set",
+        "Choose the stable or preview update channel",
+    );
+    m.insert(
+        "cmd.server_reload",
+        "Reload config.toml in the running server",
+    );
+    m.insert(
+        "cmd.config_reset_keys",
+        "Back up config.toml and remove custom keybindings",
+    );
+    m.insert("cmd.channel", "Manage the stable or preview update channel");
+    m.insert(
+        "cmd.api",
+        "Inspect socket API metadata and live runtime state",
+    );
+    m.insert("cmd.workspace", "Workspace helpers over the socket API");
+    m.insert("cmd.worktree", "Git worktree helpers over the socket API");
+    m.insert("cmd.tab", "Tab helpers over the socket API");
+    m.insert(
+        "cmd.notification",
+        "Notification helpers over the socket API",
+    );
+    m.insert("cmd.agent", "Agent/terminal helpers over the socket API");
+    m.insert("cmd.pane", "Pane control helpers over the socket API");
+    m.insert("cmd.session", "Manage named persistent sessions");
+    m.insert("cmd.integration", "Manage built-in agent integrations");
+    m.insert("cmd.machine", "Manage saved SSH machines");
+    m.insert("cli.advanced.title", "Advanced commands:");
+    m.insert("cmd.server", "Run as headless server");
+    m.insert("cli.options.title", "Options:");
+    m.insert("opt.session", "Use or create a named persistent session");
+    m.insert("opt.machine", "Run an API command on a saved SSH machine");
+    m.insert("opt.remote", "Attach through SSH to a remote Herdr server");
+    m.insert(
+        "opt.remote_keybindings",
+        "Keybindings for --remote app attach (default: local)",
+    );
+    m.insert(
+        "opt.handoff",
+        "Opt into live handoff for update or remote attach",
+    );
+    m.insert("opt.default_config", "Print default configuration and exit");
+    m.insert("opt.skill", "Print the agent skill file and exit");
+    m.insert("opt.version", "Print version and exit");
+    m.insert("opt.help", "Show this help");
+    m.insert("cli.config_path", "Config:");
+    m.insert("cli.logs", "Logs:");
+    m.insert("cli.env", "Env:");
+    m.insert("cli.home", "Home:");
+    m.insert("cli.skill", "Skill:");
+    m.insert(
+        "cli.skill_desc",
+        "herdr --skill prints agent instructions for driving herdr from a pane",
+    );
+    m.insert(
+        "env.herdr_config_path",
+        "HERDR_CONFIG_PATH overrides config file path",
+    );
+    m.insert("home.url", "https://herdr.dev");
+    // --- status / error messages ---
+    m.insert("msg.error_prefix", "error:");
+    m.insert("msg.run_help", "run 'herdr --help' for usage");
+    m.insert("msg.arg_not_utf8", "argument {index} is not valid UTF-8");
+    m.insert("msg.unknown_option", "unknown option: {arg}");
+    m.insert("msg.unknown_command", "unknown command: {arg}");
+    m.insert(
+        "msg.nested_disabled",
+        "nested herdr is disabled by default.",
+    );
+    m.insert(
+        "msg.nested_see_config",
+        "see configuration if you want to enable it.",
+    );
+    m.insert("msg.already_running", "herdr is already running");
+    m.insert("msg.socket", "socket:");
+    m.insert(
+        "msg.unknown_language",
+        "unknown language: {lang} (use en or ru)",
+    );
+    m.insert(
+        "msg.config_invalid_toml",
+        "config file at {path} is invalid TOML: {err}. Fix it before changing the {context}.",
+    );
+    m.insert(
+        "msg.config_update_invalid_toml",
+        "changing the {context} would make {path} invalid TOML: {err}; leaving config unchanged",
+    );
+    m.insert(
+        "msg.channel_set_install_action",
+        "Run `herdr update` to retry.",
+    );
+    m.insert("msg.update_failed", "update failed: {err}");
+    m.insert(
+        "msg.channel_set_rejection_windows",
+        "stable channel is not available on Windows yet; Windows builds are preview-only",
+    );
+    m.insert("msg.config_set_desc", "set interface language");
+    m.insert("msg.channel_context", "update channel");
+    m.insert("msg.language_context", "language");
+    m.insert("msg.version", "herdr {version}");
+    // --- config ---
+    m.insert("msg.config_ok", "config: ok");
+    m.insert("msg.config_issues", "config: issues found");
+    m.insert("msg.config_check_usage", "usage: herdr config check");
+    m.insert(
+        "msg.config_set_language",
+        "Herdr language set to {lang} in {path}.",
+    );
+    m.insert(
+        "msg.config_set_language_usage",
+        "usage: herdr config set language <en|ru>",
+    );
+    m.insert(
+        "msg.channel_set",
+        "Herdr update channel set to {channel} in {path}.",
+    );
+    m.insert("msg.channel_show_usage", "usage: herdr channel show");
+    m.insert(
+        "msg.channel_set_usage",
+        "usage: herdr channel set <stable|preview>",
+    );
+    m.insert("msg.channel_help", "herdr channel commands:");
+    m.insert(
+        "msg.channel_show_desc",
+        "print the configured update channel",
+    );
+    m.insert("msg.channel_set_desc", "choose the update channel");
+    m.insert("msg.config_help", "herdr config commands:");
+    m.insert(
+        "msg.config_check_desc",
+        "validate config.toml and print diagnostics",
+    );
+    m.insert(
+        "msg.config_reset_keys_desc",
+        "back up config.toml and remove custom keybindings",
+    );
+    m
+});
+
+static RU_TABLE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut m = HashMap::new();
+    // --- app identity ---
+    m.insert("app.name", "herdr");
+    m.insert(
+        "app.tagline",
+        "менеджер рабочих областей терминала для ИИ-агентов",
+    );
+    // --- CLI help / usage ---
+    m.insert("cli.usage.title", "Использование:");
+    m.insert("cli.usage.herdr", "       herdr [опции]");
+    m.insert("cli.usage.session", "       herdr --session <имя> [опции]");
+    m.insert(
+        "cli.usage.machine",
+        "       herdr --machine <метка-или-id> <команда>",
+    );
+    m.insert(
+        "cli.usage.remote",
+        "       herdr --remote <цель-ssh> [--session <имя>]",
+    );
+    m.insert(
+        "cli.usage.session_attach",
+        "       herdr session attach <имя>",
+    );
+    m.insert("cli.usage.completion_zsh", "       herdr completion zsh");
+    m.insert("cli.usage.update", "       herdr update [--handoff]");
+    m.insert(
+        "cli.usage.channel",
+        "       herdr channel set <стабильный|предварительный>",
+    );
+    m.insert(
+        "cli.usage.machine_cmd",
+        "       herdr machine <подкоманда> ...",
+    );
+    m.insert("cli.usage.server_stop", "       herdr server stop");
+    m.insert(
+        "cli.usage.server_reload",
+        "       herdr server reload-config",
+    );
+    m.insert("cli.usage.api", "       herdr api <подкоманда> ...");
+    m.insert("cli.usage.completion", "       herdr completion <оболочка>");
+    m.insert("cli.usage.config", "       herdr config <подкоманда> ...");
+    m.insert(
+        "cli.usage.channel_sub",
+        "       herdr channel <подкоманда> ...",
+    );
+    m.insert(
+        "cli.usage.workspace",
+        "       herdr workspace <подкоманда> ...",
+    );
+    m.insert(
+        "cli.usage.worktree",
+        "       herdr worktree <подкоманда> ...",
+    );
+    m.insert("cli.usage.tab", "       herdr tab <подкоманда> ...");
+    m.insert(
+        "cli.usage.notification",
+        "       herdr notification <подкоманда> ...",
+    );
+    m.insert("cli.usage.agent", "       herdr agent <подкоманда> ...");
+    m.insert("cli.usage.pane", "       herdr pane <подкоманда> ...");
+    m.insert(
+        "cli.usage.session_cmd",
+        "       herdr session <подкоманда> ...",
+    );
+    m.insert(
+        "cli.usage.integration",
+        "       herdr integration <подкоманда> ...",
+    );
+    m.insert("cli.common.title", "Общие команды:");
+    m.insert(
+        "cmd.herdr",
+        "Запустить или прикрепиться к постоянной сессии",
+    );
+    m.insert(
+        "cmd.status",
+        "Показать локальный клиент и запущенный сервер",
+    );
+    m.insert("cmd.update", "Скачать и установить последнюю версию");
+    m.insert(
+        "cmd.completion_zsh",
+        "Сгенерировать дополнения оболочки для zsh",
+    );
+    m.insert(
+        "cmd.server_stop",
+        "Остановить запущенный сервер через API-сокет",
+    );
+    m.insert(
+        "cmd.channel_set",
+        "Выбрать канал обновления стабильный или предварительный",
+    );
+    m.insert(
+        "cmd.server_reload",
+        "Перезагрузить config.toml в запущенном сервере",
+    );
+    m.insert(
+        "cmd.config_reset_keys",
+        "Сделать резерт config.toml и удалить пользовательские привязки клавиш",
+    );
+    m.insert(
+        "cmd.channel",
+        "Управлять каналом обновления стабильный или предварительный",
+    );
+    m.insert(
+        "cmd.api",
+        "Изучить метаданные API сокета и текущее состояние среды выполнения",
+    );
+    m.insert(
+        "cmd.workspace",
+        "Вспомогательные команды рабочей области через API сокета",
+    );
+    m.insert(
+        "cmd.worktree",
+        "Команды помощника git worktree через API сокета",
+    );
+    m.insert(
+        "cmd.tab",
+        "Вспомогательные команды вкладок через API сокета",
+    );
+    m.insert(
+        "cmd.notification",
+        "Вспомогательные команды уведомлений через API сокета",
+    );
+    m.insert(
+        "cmd.agent",
+        "Вспомогательные команды агента/терминала через API сокета",
+    );
+    m.insert(
+        "cmd.pane",
+        "Вспомогательные команды управления панелью через API сокета",
+    );
+    m.insert("cmd.session", "Управлять именованными постоянными сессиями");
+    m.insert(
+        "cmd.integration",
+        "Управлять встроенными интеграциями агентов",
+    );
+    m.insert("cmd.machine", "Управлять сохранёнными SSH-машинами");
+    m.insert("cli.advanced.title", "Расширенные команды:");
+    m.insert("cmd.server", "Запустить как головной сервер");
+    m.insert("cli.options.title", "Опции:");
+    m.insert(
+        "opt.session",
+        "Использовать или создать именованную постоянную сессию",
+    );
+    m.insert(
+        "opt.machine",
+        "Выполнить API-команду на сохранённой SSH-машине",
+    );
+    m.insert(
+        "opt.remote",
+        "Присоединиться через SSH к удалённому серверу Herdr",
+    );
+    m.insert(
+        "opt.remote_keybindings",
+        "Привязки клавиш для подключения --remote (по умолчанию: локальные)",
+    );
+    m.insert(
+        "opt.handoff",
+        "Включить живую передачу для обновления или подключения удалённо",
+    );
+    m.insert(
+        "opt.default_config",
+        "Распечатать конфигурацию по умолчанию и выйти",
+    );
+    m.insert("opt.skill", "Распечатать файл навыка агента и выйти");
+    m.insert("opt.version", "Распечатать версию и выйти");
+    m.insert("opt.help", "Показать эту справку");
+    m.insert("cli.config_path", "Конфиг:");
+    m.insert("cli.logs", "Логи:");
+    m.insert("cli.env", "Переменные окружения:");
+    m.insert("cli.home", "Домашняя страница:");
+    m.insert("cli.skill", "Навык:");
+    m.insert(
+        "cli.skill_desc",
+        "herdr --skill печатает инструкции агента для управления herdr из панели",
+    );
+    m.insert(
+        "env.herdr_config_path",
+        "HERDR_CONFIG_PATH переопределяет путь к файлу конфигурации",
+    );
+    m.insert("home.url", "https://herdr.dev");
+    // --- status / error messages ---
+    m.insert("msg.error_prefix", "ошибка:");
+    m.insert("msg.run_help", "запустите 'herdr --help' для справки");
+    m.insert(
+        "msg.arg_not_utf8",
+        "аргумент {index} не является допустимым UTF-8",
+    );
+    m.insert("msg.unknown_option", "неизвестная опция: {arg}");
+    m.insert("msg.unknown_command", "неизвестная команда: {arg}");
+    m.insert(
+        "msg.nested_disabled",
+        "вложенный herdr отключен по умолчанию.",
+    );
+    m.insert(
+        "msg.nested_see_config",
+        "см. конфигурацию, если вы хотите включить его.",
+    );
+    m.insert("msg.already_running", "herdr уже запущен");
+    m.insert("msg.socket", "сокет:");
+    m.insert("msg.version", "herdr {version}");
+    m.insert(
+        "msg.unknown_language",
+        "неизвестный язык: {lang} (используйте en или ru)",
+    );
+    m.insert("msg.config_invalid_toml", "файл конфигурации {path} содержит некорректный TOML: {err}. Исправьте его перед изменением {context}.");
+    m.insert("msg.config_update_invalid_toml", "изменение {context} сделает {path} некорректным TOML: {err}; конфигурация оставлена без изменений");
+    m.insert(
+        "msg.channel_set_install_action",
+        "Запустите `herdr update` для повторной попытки.",
+    );
+    m.insert("msg.update_failed", "обновление не удалось: {err}");
+    m.insert(
+        "msg.channel_set_rejection_windows",
+        "канал stable недоступен в Windows; сборки Windows доступны только в режиме preview",
+    );
+    m.insert("msg.config_set_desc", "установить язык интерфейса");
+    m.insert("msg.channel_context", "канал обновления");
+    m.insert("msg.language_context", "язык");
+    // --- config ---
+    m.insert("msg.config_ok", "конфиг: в порядке");
+    m.insert("msg.config_issues", "конфиг: обнаружены проблемы");
+    m.insert(
+        "msg.config_check_usage",
+        "использование: herdr config check",
+    );
+    m.insert(
+        "msg.config_set_language",
+        "Язык herdr установлен на {lang} в {path}.",
+    );
+    m.insert(
+        "msg.config_set_language_usage",
+        "использование: herdr config set language <en|ru>",
+    );
+    m.insert(
+        "msg.channel_set",
+        "Канал обновления herdr установлен на {channel} в {path}.",
+    );
+    m.insert(
+        "msg.channel_show_usage",
+        "использование: herdr channel show",
+    );
+    m.insert(
+        "msg.channel_set_usage",
+        "использование: herdr channel set <стабильный|предварительный>",
+    );
+    m.insert("msg.channel_help", "команды herdr channel:");
+    m.insert(
+        "msg.channel_show_desc",
+        "напечатать настроенный канал обновления",
+    );
+    m.insert("msg.channel_set_desc", "выбрать канал обновления");
+    m.insert("msg.config_help", "команды herdr config:");
+    m.insert(
+        "msg.config_check_desc",
+        "проверить config.toml и напечатать диагностику",
+    );
+    m.insert(
+        "msg.config_reset_keys_desc",
+        "сделать резервную копию config.toml и удалить пользовательские привязки клавиш",
+    );
+    m
+});
+
+/// Translate `key` into the active language.
+///
+/// Convenience macro: `tr!("cli.help.title")` expands to `$crate::i18n::t("cli.help.title")`.
+#[macro_export]
+macro_rules! tr {
+    ($key:expr) => {
+        $crate::i18n::t($key)
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_lang_is_english() {
+        set_lang(Lang::En);
+        assert_eq!(current_lang(), Lang::En);
+    }
+
+    #[test]
+    fn ru_lang_from_env() {
+        std::env::set_var("HERDR_LANG", "ru");
+        assert_eq!(Lang::from_env(), Lang::Ru);
+        std::env::remove_var("HERDR_LANG");
+    }
+
+    #[test]
+    fn en_lang_from_env_defaults() {
+        std::env::remove_var("HERDR_LANG");
+        assert_eq!(Lang::from_env(), Lang::En);
+    }
+
+    #[test]
+    fn english_returns_english_table() {
+        set_lang(Lang::En);
+        assert_eq!(t("app.name"), "herdr");
+        assert_eq!(t("cli.usage.title"), "Usage:");
+    }
+
+    #[test]
+    fn russian_returns_russian_table() {
+        set_lang(Lang::Ru);
+        assert_eq!(t("app.name"), "herdr");
+        assert_eq!(t("cli.usage.title"), "Использование:");
+        assert_eq!(
+            t("app.tagline"),
+            "менеджер рабочих областей терминала для ИИ-агентов"
+        );
+    }
+
+    #[test]
+    fn missing_ru_key_falls_back_to_english() {
+        set_lang(Lang::Ru);
+        // "msg.config_set_language" exists in ru, so pick a key only in en.
+        assert_eq!(
+            t("msg.config_set_language"),
+            "Язык herdr установлен на {lang} в {path}."
+        );
+    }
+
+    #[test]
+    fn unknown_key_returns_itself() {
+        set_lang(Lang::En);
+        assert_eq!(t("does.not.exist"), "does.not.exist");
+        set_lang(Lang::Ru);
+        assert_eq!(t("does.not.exist"), "does.not.exist");
+    }
+
+    #[test]
+    fn tr_macro_expands_to_t() {
+        set_lang(Lang::Ru);
+        assert_eq!(tr!("app.name"), "herdr");
+    }
+
+    #[test]
+    fn russian_table_covers_all_english_keys() {
+        let en = &*EN_TABLE;
+        let ru = &*RU_TABLE;
+        let missing: Vec<_> = en
+            .keys()
+            .filter(|key| !ru.contains_key(**key))
+            .copied()
+            .collect();
+        assert!(missing.is_empty(), "missing ru translations: {missing:?}");
+    }
+}

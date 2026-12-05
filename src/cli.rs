@@ -195,8 +195,11 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     };
     if let Err(err) = content.parse::<toml::Value>() {
         eprintln!(
-            "config file at {} is invalid TOML: {err}. Fix it before changing the update channel.",
-            path.display()
+            "{}",
+            crate::i18n::t("msg.config_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::t("msg.channel_context"))
         );
         return Ok(1);
     }
@@ -209,8 +212,11 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     );
     if let Err(err) = updated.parse::<toml::Value>() {
         eprintln!(
-            "changing the update channel would make {} invalid TOML: {err}; leaving config unchanged",
-            path.display()
+            "{}",
+            crate::i18n::t("msg.config_update_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::t("msg.channel_context"))
         );
         return Ok(1);
     }
@@ -219,8 +225,10 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     }
     std::fs::write(&path, updated)?;
     println!(
-        "Herdr update channel set to {channel} in {}.",
-        path.display()
+        "{}",
+        crate::i18n::t("msg.channel_set")
+            .replace("{channel}", channel)
+            .replace("{path}", &path.display().to_string())
     );
 
     match channel_set_install_action(
@@ -235,8 +243,11 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
 
     crate::platform::end_cli_output();
     if let Err(err) = crate::update::self_update(crate::update::SelfUpdateOptions::default()) {
-        eprintln!("update failed: {err}");
-        eprintln!("Run `herdr update` to retry.");
+        eprintln!(
+            "{}",
+            crate::i18n::t("msg.update_failed").replace("{err}", &err.to_string())
+        );
+        eprintln!("{}", crate::i18n::t("msg.channel_set_install_action"));
         return Ok(1);
     }
 
@@ -279,9 +290,17 @@ fn channel_set_install_action(
 }
 
 fn print_channel_help() {
-    eprintln!("herdr channel commands:");
-    eprintln!("  herdr channel show                  print the configured update channel");
-    eprintln!("  herdr channel set <stable|preview>  choose the update channel");
+    eprintln!("{}", crate::i18n::t("msg.channel_help"));
+    eprintln!(
+        "  {:<38} {}",
+        "herdr channel show",
+        crate::i18n::t("msg.channel_show_desc")
+    );
+    eprintln!(
+        "  {:<38} {}",
+        "herdr channel set <stable|preview>",
+        crate::i18n::t("msg.channel_set_desc")
+    );
 }
 
 fn run_config_command(args: &[String]) -> std::io::Result<i32> {
@@ -293,6 +312,7 @@ fn run_config_command(args: &[String]) -> std::io::Result<i32> {
     match subcommand {
         "check" => config_check(&args[1..]),
         "reset-keys" => config_reset_keys(&args[1..]),
+        "set" => config_set(&args[1..]),
         "help" | "--help" | "-h" => {
             print_config_help();
             Ok(0)
@@ -308,20 +328,20 @@ fn config_check(args: &[String]) -> std::io::Result<i32> {
     match args {
         [] => {}
         [flag] if matches!(flag.as_str(), "help" | "--help" | "-h") => {
-            eprintln!("usage: herdr config check");
+            eprintln!("{}", crate::i18n::t("msg.config_check_usage"));
             return Ok(0);
         }
         _ => {
-            eprintln!("usage: herdr config check");
+            eprintln!("{}", crate::i18n::t("msg.config_check_usage"));
             return Ok(2);
         }
     }
 
     let diagnostics = crate::config::Config::load().diagnostics;
     if diagnostics.is_empty() {
-        println!("config: ok");
+        println!("{}", crate::i18n::t("msg.config_ok"));
     } else {
-        println!("config: issues found");
+        println!("{}", crate::i18n::t("msg.config_issues"));
         for diagnostic in &diagnostics {
             println!("{diagnostic}");
         }
@@ -404,6 +424,73 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
         backup_path.display(),
         path.display()
     );
+    Ok(0)
+}
+fn config_set(args: &[String]) -> std::io::Result<i32> {
+    let Some(key) = args.first().map(|arg| arg.as_str()) else {
+        eprintln!("{}", crate::i18n::t("msg.config_set_language_usage"));
+        return Ok(2);
+    };
+    if key != "language" {
+        eprintln!("{}", crate::i18n::t("msg.config_set_language_usage"));
+        return Ok(2);
+    }
+    let Some(lang) = args.get(1).map(|arg| arg.as_str()) else {
+        eprintln!("{}", crate::i18n::t("msg.config_set_language_usage"));
+        return Ok(2);
+    };
+    if !matches!(lang, "en" | "ru") {
+        eprintln!("{}", crate::i18n::t("msg.error_prefix"));
+        eprintln!(
+            "{}",
+            crate::i18n::t("msg.unknown_language").replace("{lang}", lang)
+        );
+        eprintln!("{}", crate::i18n::t("msg.config_set_language_usage"));
+        return Ok(2);
+    }
+
+    let path = crate::config::config_path();
+    let content = if path.exists() {
+        std::fs::read_to_string(&path)?
+    } else {
+        String::new()
+    };
+    if let Err(err) = content.parse::<toml::Value>() {
+        eprintln!(
+            "{}",
+            crate::i18n::t("msg.config_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::t("msg.language_context"))
+        );
+        return Ok(1);
+    }
+
+    let updated = crate::config::upsert_top_level_raw(&content, "language", &format!("\"{lang}\""));
+    if let Err(err) = updated.parse::<toml::Value>() {
+        eprintln!(
+            "{}",
+            crate::i18n::t("msg.config_update_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::t("msg.language_context"))
+        );
+        return Ok(1);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, updated)?;
+    println!(
+        "{}",
+        crate::i18n::t("msg.config_set_language")
+            .replace("{lang}", lang)
+            .replace("{path}", &path.display().to_string())
+    );
+    crate::i18n::set_lang(match lang {
+        "ru" => crate::i18n::Lang::Ru,
+        _ => crate::i18n::Lang::En,
+    });
     Ok(0)
 }
 
@@ -977,9 +1064,22 @@ fn print_session_error(code: &str, message: &str) {
 }
 
 fn print_config_help() {
-    eprintln!("herdr config commands:");
-    eprintln!("  herdr config check  validate config.toml and print diagnostics");
-    eprintln!("  herdr config reset-keys  back up config.toml and remove custom keybindings");
+    eprintln!("{}", crate::i18n::t("msg.config_help"));
+    eprintln!(
+        "  {:<34} {}",
+        "herdr config check",
+        crate::i18n::t("msg.config_check_desc")
+    );
+    eprintln!(
+        "  {:<34} {}",
+        "herdr config reset-keys",
+        crate::i18n::t("msg.config_reset_keys_desc")
+    );
+    eprintln!(
+        "  {:<34} {}",
+        "herdr config set language <en|ru>",
+        crate::i18n::t("msg.config_set_desc")
+    );
 }
 
 fn print_terminal_help() {
