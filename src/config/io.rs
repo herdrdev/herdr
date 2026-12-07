@@ -687,6 +687,51 @@ fn is_top_level_keys_assignment(trimmed: &str) -> bool {
     trimmed.starts_with("keys ") || trimmed.starts_with("keys=") || trimmed.starts_with("keys.")
 }
 
+fn strip_inline_comment(line: &str) -> &str {
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if in_double => escaped = true,
+            '"' if !in_single => in_double = !in_double,
+            '\'' if !in_double => in_single = !in_single,
+            '#' if !in_single && !in_double => return &line[..idx],
+            _ => {}
+        }
+    }
+    line
+}
+
+fn table_header_name(line: &str) -> Option<&str> {
+    let without_comment = strip_inline_comment(line).trim();
+    if without_comment.starts_with("[[") {
+        return None;
+    }
+    without_comment
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .map(str::trim)
+}
+
+fn is_any_table_header(line: &str) -> bool {
+    let without_comment = strip_inline_comment(line).trim();
+    if let Some(inner) = without_comment
+        .strip_prefix("[[")
+        .and_then(|value| value.strip_suffix("]]"))
+    {
+        return !inner.trim().is_empty();
+    }
+    without_comment
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .is_some_and(|inner| !inner.trim().is_empty())
+}
+
 fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> String {
     let header = format!("[{section}]");
     let assignment = format!("{key} = {value}");
@@ -700,7 +745,7 @@ fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> S
         let line = lines[i];
         let trimmed = line.trim();
 
-        if trimmed == header {
+        if table_header_name(trimmed) == Some(section) {
             found_section = true;
             result.push(line.to_string());
             i += 1;
@@ -708,7 +753,7 @@ fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> S
             while i < lines.len() {
                 let current = lines[i];
                 let current_trimmed = current.trim();
-                if current_trimmed.starts_with('[') && current_trimmed.ends_with(']') {
+                if is_any_table_header(current_trimmed) {
                     if !inserted {
                         result.push(assignment.clone());
                         inserted = true;
@@ -764,6 +809,25 @@ mod tests {
         let updated = upsert_section_bool("", "ui.toast", "enabled", true);
         assert!(updated.contains("[ui.toast]"));
         assert!(updated.contains("enabled = true"));
+    }
+
+    #[test]
+    fn upsert_section_bool_updates_existing_section_with_inline_comment() {
+        let content = "[ui.sound] # sound settings\nenabled = false\n";
+        let updated = upsert_section_bool(content, "ui.sound", "enabled", true);
+        assert_eq!(updated.matches("[ui.sound]").count(), 1);
+        assert!(updated.contains("[ui.sound] # sound settings\nenabled = true\n"));
+        assert!(!updated.contains("enabled = false"));
+    }
+
+    #[test]
+    fn upsert_section_bool_inserts_into_commented_section_without_duplicate_header() {
+        let content = "[ui.sound] # sound settings\n[ui.toast] # toast settings\nenabled = true\n";
+        let updated = upsert_section_bool(content, "ui.sound", "enabled", false);
+        assert_eq!(updated.matches("[ui.sound]").count(), 1);
+        assert!(updated.contains(
+            "[ui.sound] # sound settings\nenabled = false\n[ui.toast] # toast settings\n"
+        ));
     }
 
     #[test]
