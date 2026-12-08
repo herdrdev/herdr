@@ -1,0 +1,225 @@
+id = "vibe"
+version = "2026.12.08.1"
+min_engine_version = 1
+updated_at = "2026-12-08T00:00:00Z"
+aliases = ["mistral-vibe", "mistral vibe", "vibe-rs"]
+
+# Evidence: Mistral Vibe 3.2.1 installed package (`vibe/cli/launcher.py`,
+# `vibe/app_server/_approval_prompts.py`, and the bundled Rust TUI
+# `vibe/_bin/vibe-rs`, whose embedded module paths are cited on each rule).
+#
+# Vibe renders its TUI in `vibe-rs`. Active turns draw a braille snake spinner
+# (`src/ui/loading/snake.rs`) with an elapsed timer and parenthesized interrupt
+# hint (`src/ui/loading/hint.rs` via `src/ui/hint_line.rs::inline_spans`, which
+# joins pairs with " to " and " · "), and show "Send a message to steer" in the
+# prompt box (`src/ui/chat_input.rs`).
+#
+# Interactive dialogs replace the composer and render footer key hints through
+# `vibe_rs::hints::runs` (joining key and action with " " and pairs with "  "),
+# while the loading line switches to "◷ Waiting for input" (`src/ui/loading/line.rs`).
+
+# Startup workspace/folder trust dialog.
+# Evidence: vibe-rs `src/ui/trust_folders_layout.rs` (`decision_rows`, `scroll_content`, `build`):
+# headings "Trust this folder?" / "Trust folder or repository?", warning body
+# "Malicious configs can modify AI behavior, exfiltrate data, run destructive commands, ...",
+# sections "Detected in current folder:" / "Detected in repository context:",
+# and footer hints "↑↓/jk navigate  Enter select  Esc close".
+[[rules]]
+id = "trust_folder_blocked"
+state = "blocked"
+priority = 980
+region = "bottom_non_empty_lines(16)"
+visible_blocker = true
+any = [
+  { contains = ["Trust this folder?"] },
+  { contains = ["Trust folder or repository?"] },
+]
+all = [
+  { any = [
+    { contains = ["Detected in current folder:"] },
+    { contains = ["Detected in repository context:"] },
+    { contains = ["Malicious configs can modify AI behavior"] },
+    { contains = ["↑↓/jk navigate", "Enter select"] },
+  ] },
+]
+
+# Startup first-run onboarding and sign-in wizard.
+# Evidence: vibe-rs `src/setup/wizard/paint/welcome.rs`, `options.rs`,
+# `browser_sign_in.rs`, `theme_selection.rs`, and `setup::wizard::paint::draw`:
+# "Welcome to Mistral Vibe - Let's get you started!", "Welcome to Mistral Vibe"
+# with "Choose your sign in method", "What do you want to set up?" with
+# "Launch browser", "Select your preferred theme" with "Enter select" / "Esc back",
+# and "Waiting for authentication..." with "enter API key manually".
+[[rules]]
+id = "onboarding_wizard_blocked"
+state = "blocked"
+priority = 975
+region = "bottom_non_empty_lines(16)"
+visible_blocker = true
+any = [
+  { contains = ["Welcome to Mistral Vibe", "Choose your sign in method"] },
+  { contains = ["Welcome to Mistral Vibe - Let's get you started!"] },
+  { contains = ["What do you want to set up?", "Launch browser"] },
+  { contains = ["Select your preferred theme", "Enter select", "Esc back"] },
+  { contains = ["Waiting for authentication...", "enter API key manually"] },
+]
+
+# Startup interactive update prompt.
+# Evidence: vibe-rs `src/update_prompt/mod.rs` (`update_prompt::view::options`):
+# "A new Vibe release is available" with options "Update now",
+# "Continue with current version", and "Cancel upgrade".
+[[rules]]
+id = "startup_update_prompt_blocked"
+state = "blocked"
+priority = 970
+region = "bottom_non_empty_lines(12)"
+visible_blocker = true
+contains = ["A new Vibe release is available"]
+any = [
+  { contains = ["Update now", "Continue with current version"] },
+  { contains = ["Continue with current version", "Cancel upgrade"] },
+]
+
+# Tool permission approval dialog.
+# Evidence: vibe-rs `src/ui/approval.rs` (`ui::approval::draw`) and
+# `src/approval/options.rs`: title "Permission for the <tool> tool" (optionally
+# suffixed with "(<extra>)"), options "Allow once",
+# "Allow for remainder of this session", "Always allow", "Deny", and footer
+# hints "↑↓/jk navigate  Enter select  Esc reject".
+[[rules]]
+id = "tool_approval_blocked"
+state = "blocked"
+priority = 960
+region = "bottom_non_empty_lines(14)"
+visible_blocker = true
+any = [
+  { all = [
+    { regex = ['(?i)Permission for the \S+ tool'] },
+    { any = [
+      { contains = ["Allow once"] },
+      { contains = ["Allow for remainder of this session"] },
+      { contains = ["Always allow"] },
+      { contains = ["Enter select", "Esc reject"] },
+    ] },
+  ] },
+  { contains = ["Allow once", "Allow for remainder of this session"] },
+  { contains = ["Allow once", "↑↓/jk navigate", "Esc reject"] },
+]
+
+# Interactive user question dialog (single-select, multi-select, multi-tab, and free-text Other).
+# Evidence: vibe-rs `src/ui/question_app.rs` (`ui::question_app::draw`),
+# `ui::question_rows::help_rows`, `ui::trust_folders.rs` / `question_app/other.rs`,
+# and `src/ui/loading/line.rs`: hints "Tab/←→ switch tab", "↑↓ select" /
+# "↑↓/jk navigate", "Space/Enter toggle", "Ctrl+J newline", "Esc cancel",
+# placeholder "Type your answer...", and header "Waiting for input".
+[[rules]]
+id = "question_dialog_blocked"
+state = "blocked"
+priority = 950
+region = "bottom_non_empty_lines(12)"
+visible_blocker = true
+any = [
+  { contains = ["Tab/←→ switch tab", "Esc cancel"] },
+  { contains = ["Space/Enter toggle", "Esc cancel"] },
+  { contains = ["Type your answer...", "Ctrl+J newline"] },
+  { contains = ["Waiting for input", "↑↓ select", "Esc cancel"] },
+  { contains = ["Waiting for input", "↑↓/jk navigate", "Esc cancel"] },
+]
+
+# Action-required loading status shown while waiting on an approval or question.
+# Evidence: vibe-rs `src/ui/loading/line.rs` (`ui::loading::line::waiting_head`):
+# renders "◷ Waiting for input" when `LoadingAnim::begin_action_required` is active.
+[[rules]]
+id = "waiting_for_input_blocked"
+state = "blocked"
+priority = 940
+region = "bottom_non_empty_lines(12)"
+visible_blocker = true
+line_regex = ['^\s*◷\s+Waiting for input\b']
+
+# Active turn interrupt hint and busy composer steering placeholder.
+# Evidence: vibe-rs `src/ui/loading/hint.rs` (`loading::hint::running` / `push`
+# via `ui::hint_line::inline_spans`) renders "(<elapsed> · Esc to interrupt)",
+# "(<elapsed> · Esc/Ctrl+C to interrupt)", or queued hints
+# "Enter to steer · Ctrl+C to cancel last queued message · Esc to interrupt";
+# `src/ui/chat_input.rs` (`ui::chat_input::draw`) renders "Send a message to steer"
+# as the composer placeholder while busy.
+[[rules]]
+id = "working_interrupt_hint"
+state = "working"
+priority = 900
+region = "bottom_non_empty_lines(8)"
+visible_working = true
+any = [
+  { regex = ['(?i)(?:\(|·\s*)esc(?:/ctrl\+c)?\s+to\s+interrupt\b'] },
+  { contains = ["Enter to steer", "cancel last queued message"] },
+  { line_regex = ['^\s*(?:│\s*)?(?:>\s*)?Send a message to steer\s*(?:│\s*)?$'] },
+]
+
+# Active turn braille snake spinner with elapsed timer.
+# Evidence: vibe-rs `src/ui/loading/snake.rs` (`Snake::render`),
+# `src/ui/loading/line.rs` (`loading::line::build`), and `format_elapsed`:
+# renders braille spinner cells followed by a status label (e.g. "Running",
+# "Vibing", "Sending good vibes") and "(<elapsed>...)".
+[[rules]]
+id = "working_braille_spinner"
+state = "working"
+priority = 880
+region = "bottom_non_empty_lines(8)"
+visible_working = true
+line_regex = ['^\s*[\x{2801}-\x{28FF}]+\s+\S[^\n]*\(\d+[smh]']
+
+# Idle bottom bar with sessions/navigation hints or approval policy mode label.
+# Evidence: vibe-rs `src/ui/bottom_bar.rs` (`bottom_bar::draw`),
+# `src/ui/bottom_bar_parts.rs` (`sessions_hint`: "← sessions  Ctrl+X navigate"),
+# `src/ui/chat_input.rs` (prompt prefix ">"), and approval policy labels
+# ("Ask", "Accept Edits", "Smart Approve", "Auto Approve", "accept-edits",
+# "smart-approve", "auto-approve").
+[[rules]]
+id = "idle_bottom_bar"
+state = "idle"
+priority = 700
+region = "bottom_non_empty_lines(5)"
+visible_idle = true
+any = [
+  { contains = ["← sessions", "Ctrl+X navigate"] },
+  { all = [
+    { line_regex = ['^\s*(?:│\s*)?>\s*(?:│\s*)?$'] },
+    { any = [
+      { contains = ["← sessions"] },
+      { contains = ["Ctrl+X navigate"] },
+      { contains = ["Accept Edits"] },
+      { contains = ["Smart Approve"] },
+      { contains = ["Auto Approve"] },
+      { contains = ["accept-edits"] },
+      { contains = ["smart-approve"] },
+      { contains = ["auto-approve"] },
+      { line_regex = ['(?i)(?:^|\s|·)ask(?:\s|·|$)'] },
+    ] },
+  ] },
+]
+not = [
+  { regex = ['(?i)(?:\(|·\s*)esc(?:/ctrl\+c)?\s+to\s+interrupt\b'] },
+  { contains = ["Send a message to steer"] },
+  { line_regex = ['^\s*◷\s+Waiting for input\b'] },
+  { contains = ["Esc reject"] },
+  { contains = ["Esc cancel"] },
+]
+
+# Narrow-terminal idle fallback matching the empty composer prompt line when
+# bottom-bar hints are elided by `src/ui/footer_fit.rs`.
+# Evidence: vibe-rs `src/ui/chat_input.rs` (`chat_input::draw` prompt prefix ">").
+[[rules]]
+id = "idle_prompt_box"
+state = "idle"
+priority = 650
+region = "bottom_non_empty_lines(4)"
+visible_idle = true
+line_regex = ['^\s*(?:│\s*)?>\s*(?:│\s*)?$']
+not = [
+  { regex = ['(?i)(?:\(|·\s*)esc(?:/ctrl\+c)?\s+to\s+interrupt\b'] },
+  { contains = ["Send a message to steer"] },
+  { line_regex = ['^\s*◷\s+Waiting for input\b'] },
+  { contains = ["Esc reject"] },
+  { contains = ["Esc cancel"] },
+]

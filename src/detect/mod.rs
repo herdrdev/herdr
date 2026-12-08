@@ -72,10 +72,11 @@ pub enum Agent {
     Letta,
     Maki,
     Muse,
+    Vibe,
 }
 
 impl Agent {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Pi,
         Self::Claude,
         Self::Codex,
@@ -100,9 +101,10 @@ impl Agent {
         Self::Letta,
         Self::Maki,
         Self::Muse,
+        Self::Vibe,
     ];
 
-    pub const SCREEN_MANIFEST_AGENTS: [Self; 22] = [
+    pub const SCREEN_MANIFEST_AGENTS: [Self; 23] = [
         Self::Pi,
         Self::Claude,
         Self::Codex,
@@ -125,6 +127,7 @@ impl Agent {
         Self::Letta,
         Self::Maki,
         Self::Muse,
+        Self::Vibe,
     ];
 }
 
@@ -154,6 +157,7 @@ pub fn agent_label(agent: Agent) -> &'static str {
         Agent::Letta => "letta",
         Agent::Maki => "maki",
         Agent::Muse => "muse",
+        Agent::Vibe => "vibe",
     }
 }
 
@@ -189,6 +193,7 @@ pub fn interactive_agent_executable(agent: Agent) -> &'static str {
         Agent::Letta => "letta",
         Agent::Maki => "maki",
         Agent::Muse => "muse",
+        Agent::Vibe => "vibe",
     }
 }
 
@@ -229,6 +234,7 @@ fn lookup_agent(name: &str) -> Option<Agent> {
         "letta" | "letta-code" | "letta code" => Some(Agent::Letta),
         "maki" => Some(Agent::Maki),
         "muse" | "muse-code" | "muse-cli" => Some(Agent::Muse),
+        "vibe" | "mistral-vibe" | "mistral vibe" | "vibe-rs" => Some(Agent::Vibe),
         _ if is_muse_versioned_binary(name) => Some(Agent::Muse),
         _ => None,
     }
@@ -1044,6 +1050,10 @@ mod tests {
             identify_agent(r"C:\Users\user\muse-bin-0.2.1-R1215.1.exe"),
             Some(Agent::Muse)
         );
+        assert_eq!(identify_agent("vibe"), Some(Agent::Vibe));
+        assert_eq!(identify_agent("vibe-rs"), Some(Agent::Vibe));
+        assert_eq!(identify_agent("mistral-vibe"), Some(Agent::Vibe));
+        assert_eq!(identify_agent("Mistral Vibe"), Some(Agent::Vibe));
     }
 
     #[test]
@@ -1072,6 +1082,9 @@ mod tests {
         assert_eq!(parse_agent_label("letta-code"), Some(Agent::Letta));
         assert_eq!(parse_agent_label("maki"), Some(Agent::Maki));
         assert_eq!(parse_agent_label("kilo-code"), Some(Agent::Kilo));
+        assert_eq!(parse_agent_label("vibe"), Some(Agent::Vibe));
+        assert_eq!(parse_agent_label("mistral-vibe"), Some(Agent::Vibe));
+        assert_eq!(parse_agent_label("vibe-rs"), Some(Agent::Vibe));
     }
 
     #[test]
@@ -1117,6 +1130,7 @@ mod tests {
             (Agent::Letta, "letta"),
             (Agent::Maki, "maki"),
             (Agent::Muse, "muse"),
+            (Agent::Vibe, "vibe"),
         ];
         assert_eq!(expected.len(), Agent::ALL.len());
         for (agent, executable) in expected {
@@ -1641,6 +1655,84 @@ mod tests {
             identify_agent_in_job(&job),
             Some((Agent::Hermes, "hermes".to_string()))
         );
+    }
+
+    #[test]
+    fn identify_vibe_aliases_and_python_console_script() {
+        for label in [
+            "vibe",
+            "vibe.exe",
+            "vibe-rs",
+            "mistral-vibe",
+            "Mistral Vibe",
+            "/home/user/.local/bin/vibe",
+            "/venv/lib/python3.12/site-packages/vibe/_bin/vibe-rs",
+        ] {
+            assert_eq!(identify_agent(label), Some(Agent::Vibe), "label: {label}");
+        }
+
+        for (name, argv, expected_name) in [
+            (
+                "python",
+                vec!["python", "/home/user/.local/bin/vibe"],
+                "vibe",
+            ),
+            (
+                "python3",
+                vec!["python3", "/home/user/.local/bin/vibe"],
+                "vibe",
+            ),
+            (
+                "python3.12",
+                vec![
+                    "/home/user/.local/share/uv/tools/mistral-vibe/bin/python3.12",
+                    "/home/user/.local/bin/vibe",
+                ],
+                "vibe",
+            ),
+            (
+                "python3",
+                vec!["python3", "-u", "/venv/bin/vibe"],
+                "vibe",
+            ),
+            (
+                "python.exe",
+                vec![
+                    r"C:\Users\user\venv\Scripts\python.exe",
+                    r"C:\Users\user\venv\Scripts\vibe.exe",
+                ],
+                "vibe",
+            ),
+            (
+                "vibe-rs",
+                vec!["/venv/lib/python3.12/site-packages/vibe/_bin/vibe-rs"],
+                "vibe-rs",
+            ),
+        ] {
+            let job = crate::platform::ForegroundJob {
+                process_group_id: 123,
+                processes: vec![foreground_process(123, name, &argv)],
+            };
+            assert_eq!(
+                identify_agent_in_job(&job),
+                Some((Agent::Vibe, expected_name.to_string())),
+                "name={name} argv={argv:?}"
+            );
+        }
+
+        for argv in [
+            vec!["python3", "-c", "print('vibe')"],
+            vec!["python3", "/tmp/other.py", "vibe"],
+            vec!["python3", "/home/user/.local/bin/vibe-helper"],
+        ] {
+            let job = crate::platform::ForegroundJob {
+                process_group_id: 123,
+                processes: vec![foreground_process(123, "python3", &argv)],
+            };
+            assert_eq!(identify_agent_in_job(&job), None, "argv={argv:?}");
+        }
+        assert_eq!(identify_agent("vibe-helper"), None);
+        assert_eq!(identify_agent("viber"), None);
     }
 
     #[test]

@@ -907,3 +907,135 @@ contains = ["active"]
 "#;
     assert!(parse_manifest(manifest).is_err());
 }
+
+#[test]
+fn vibe_screen_detection_idle() {
+    with_manifest_dirs("vibe-idle", || {
+        let bar = explain(
+            Agent::Vibe,
+            "Finished updating the parser.\n>\n← sessions  Ctrl+X navigate  Ask\n",
+        );
+        assert_eq!(bar.state, AgentState::Idle);
+        assert!(bar.visible_idle);
+        assert_eq!(
+            bar.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("idle_bottom_bar")
+        );
+
+        let policy = explain(Agent::Vibe, "│ > │\nAccept Edits\n");
+        assert_eq!(policy.state, AgentState::Idle);
+        assert!(policy.visible_idle);
+        assert_eq!(
+            policy.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("idle_bottom_bar")
+        );
+
+        let narrow = explain(Agent::Vibe, "Done.\n>\n");
+        assert_eq!(narrow.state, AgentState::Idle);
+        assert!(narrow.visible_idle);
+        assert_eq!(
+            narrow.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("idle_prompt_box")
+        );
+    });
+}
+
+#[test]
+fn vibe_screen_detection_working() {
+    with_manifest_dirs("vibe-working", || {
+        let hint = explain(
+            Agent::Vibe,
+            "Vibing (4s · Esc to interrupt)\n│ > Send a message to steer │\n← sessions  Ctrl+X navigate\n",
+        );
+        assert_eq!(hint.state, AgentState::Working);
+        assert!(hint.visible_working);
+        assert_eq!(
+            hint.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("working_interrupt_hint")
+        );
+
+        let steer = explain(Agent::Vibe, "│ > Send a message to steer │\n");
+        assert_eq!(steer.state, AgentState::Working);
+        assert!(steer.visible_working);
+        assert_eq!(
+            steer.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("working_interrupt_hint")
+        );
+
+        let spinner = explain(Agent::Vibe, "⠋⠙⠹ Vibing (12s)\n");
+        assert_eq!(spinner.state, AgentState::Working);
+        assert!(spinner.visible_working);
+        assert_eq!(
+            spinner.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("working_braille_spinner")
+        );
+    });
+}
+
+#[test]
+fn vibe_screen_detection_blocked() {
+    with_manifest_dirs("vibe-blocked", || {
+        let approval = explain(
+            Agent::Vibe,
+            "◷ Waiting for input\nPermission for the bash tool (git status)\n> Allow once\n  Allow for remainder of this session\n  Deny\n↑↓/jk navigate  Enter select  Esc reject\n",
+        );
+        assert_eq!(approval.state, AgentState::Blocked);
+        assert!(approval.visible_blocker);
+        assert_eq!(
+            approval.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("tool_approval_blocked")
+        );
+
+        let trust = explain(
+            Agent::Vibe,
+            "Trust this folder?\nDetected in current folder:\n  .vibe/config.toml\n↑↓/jk navigate  Enter select  Esc close\n",
+        );
+        assert_eq!(trust.state, AgentState::Blocked);
+        assert!(trust.visible_blocker);
+        assert_eq!(
+            trust.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("trust_folder_blocked")
+        );
+
+        let wizard = explain(
+            Agent::Vibe,
+            "Welcome to Mistral Vibe\nChoose your sign in method\n",
+        );
+        assert_eq!(wizard.state, AgentState::Blocked);
+        assert!(wizard.visible_blocker);
+        assert_eq!(
+            wizard.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("onboarding_wizard_blocked")
+        );
+
+        let update = explain(
+            Agent::Vibe,
+            "A new Vibe release is available\n> Update now\n  Continue with current version\n",
+        );
+        assert_eq!(update.state, AgentState::Blocked);
+        assert!(update.visible_blocker);
+        assert_eq!(
+            update.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("startup_update_prompt_blocked")
+        );
+
+        let question = explain(
+            Agent::Vibe,
+            "Which option should we use?\nTab/←→ switch tab  ↑↓ select  Esc cancel\n",
+        );
+        assert_eq!(question.state, AgentState::Blocked);
+        assert!(question.visible_blocker);
+        assert_eq!(
+            question.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("question_dialog_blocked")
+        );
+
+        let waiting = explain(Agent::Vibe, "◷ Waiting for input\n");
+        assert_eq!(waiting.state, AgentState::Blocked);
+        assert!(waiting.visible_blocker);
+        assert_eq!(
+            waiting.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+            Some("waiting_for_input_blocked")
+        );
+    });
+}
