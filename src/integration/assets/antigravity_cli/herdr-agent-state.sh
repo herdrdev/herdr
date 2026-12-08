@@ -3,7 +3,7 @@
 # managed by herdr; reinstalling or updating the integration overwrites this file.
 # add custom hooks beside this file instead of editing it.
 # HERDR_INTEGRATION_ID=antigravity_cli
-# HERDR_INTEGRATION_VERSION=4
+# HERDR_INTEGRATION_VERSION=5
 
 # Session-only: this hook reports the Antigravity conversation so Herdr can
 # resume the pane. Lifecycle state comes from Herdr's screen detection.
@@ -44,6 +44,18 @@ def text(name):
 
 session_id = text("conversationId")
 if session_id is None:
+    raise SystemExit(0)
+
+# Subagents share the pane environment and run PreInvocation with their own
+# conversationId while pointing rootConversationId (or parentConversationId) at
+# the owning conversation. Ignore them so they do not overwrite the saved root
+# conversation for the pane.
+root_id = text("rootConversationId")
+if root_id is not None and root_id.strip() and root_id != session_id:
+    raise SystemExit(0)
+
+parent_id = text("parentConversationId")
+if parent_id is not None and parent_id.strip() and parent_id != session_id:
     raise SystemExit(0)
 
 seq = time.time_ns()
