@@ -2,7 +2,7 @@
 # managed by herdr; reinstalling or updating the integration overwrites this file.
 # add custom hooks beside this file instead of editing it.
 # HERDR_INTEGRATION_ID=antigravity_cli
-# HERDR_INTEGRATION_VERSION=4
+# HERDR_INTEGRATION_VERSION=5
 
 # Session-only: this hook reports the Antigravity conversation so Herdr can
 # resume the pane. Lifecycle state comes from Herdr's screen detection.
@@ -34,6 +34,16 @@ if ($null -eq $payload) { Exit-Hook }
 
 $conversationId = if ($payload.conversationId -is [string]) { $payload.conversationId } else { $null }
 if ([string]::IsNullOrWhiteSpace($conversationId)) { Exit-Hook }
+
+# Subagents share the pane environment and run PreInvocation with their own
+# conversationId while pointing rootConversationId (or parentConversationId) at
+# the owning conversation. Ignore them so they do not overwrite the pane's
+# resumable root conversation.
+$rootConversationId = if ($payload.rootConversationId -is [string]) { $payload.rootConversationId } else { $null }
+if (-not [string]::IsNullOrWhiteSpace($rootConversationId) -and $rootConversationId -ne $conversationId) { Exit-Hook }
+
+$parentConversationId = if ($payload.parentConversationId -is [string]) { $payload.parentConversationId } else { $null }
+if (-not [string]::IsNullOrWhiteSpace($parentConversationId) -and $parentConversationId -ne $conversationId) { Exit-Hook }
 
 $seq = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $herdr = if ([string]::IsNullOrWhiteSpace($env:HERDR_BIN_PATH)) { "herdr" } else { $env:HERDR_BIN_PATH }

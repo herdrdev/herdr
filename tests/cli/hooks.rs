@@ -1,5 +1,13 @@
 use super::harness::*;
 
+fn run_antigravity_cli_hook(action: &str, hook_input: &str) -> Option<serde_json::Value> {
+    run_shell_hook(
+        "src/integration/assets/antigravity_cli/herdr-agent-state.sh",
+        &[action],
+        hook_input,
+    )
+}
+
 fn run_claude_hook(action: &str, hook_input: &str) -> Option<serde_json::Value> {
     run_shell_hook(
         "src/integration/assets/claude/herdr-agent-state.sh",
@@ -385,4 +393,58 @@ fn devin_hook_ignores_non_matching_session_list_entries() {
     );
 
     assert!(request.is_none());
+}
+
+#[test]
+fn antigravity_cli_hook_reports_root_conversation_and_ignores_subagents() {
+    let root_request = run_antigravity_cli_hook(
+        "session",
+        r#"{"hookEventName":"PreInvocation","conversationId":"root-conv","rootConversationId":"root-conv","transcriptPath":"/workspace/.gemini/antigravity-cli/brain/root-conv/transcript.jsonl","invocationNum":0}"#,
+    )
+    .expect("root conversation should report session identity");
+
+    assert_eq!(root_request["method"], "pane.report_agent_session");
+    assert_eq!(root_request["params"]["source"], "herdr:antigravity_cli");
+    assert_eq!(root_request["params"]["agent"], "agy");
+    assert_eq!(root_request["params"]["agent_session_id"], "root-conv");
+    assert_eq!(
+        root_request["params"]["agent_session_path"],
+        "/workspace/.gemini/antigravity-cli/brain/root-conv/transcript.jsonl"
+    );
+    assert!(root_request["params"].get("state").is_none());
+
+    let unannotated_root = run_antigravity_cli_hook(
+        "session",
+        r#"{"hookEventName":"PreInvocation","conversationId":"legacy-root-conv"}"#,
+    )
+    .expect("payload without rootConversationId should still report");
+    assert_eq!(
+        unannotated_root["params"]["agent_session_id"],
+        "legacy-root-conv"
+    );
+
+    let matching_parent = run_antigravity_cli_hook(
+        "session",
+        r#"{"hookEventName":"PreInvocation","conversationId":"root-conv","parentConversationId":"root-conv","rootConversationId":"root-conv"}"#,
+    )
+    .expect("matching parentConversationId should still report");
+    assert_eq!(matching_parent["params"]["agent_session_id"], "root-conv");
+
+    assert!(
+        run_antigravity_cli_hook(
+            "session",
+            r#"{"hookEventName":"PreInvocation","conversationId":"subagent-conv","rootConversationId":"root-conv","transcriptPath":"/workspace/.gemini/antigravity-cli/brain/subagent-conv/transcript.jsonl","invocationNum":0}"#,
+        )
+        .is_none(),
+        "child subagent with distinct rootConversationId must not overwrite the pane session"
+    );
+
+    assert!(
+        run_antigravity_cli_hook(
+            "session",
+            r#"{"hookEventName":"PreInvocation","conversationId":"subagent-conv","parentConversationId":"root-conv"}"#,
+        )
+        .is_none(),
+        "child subagent with distinct parentConversationId must not overwrite the pane session"
+    );
 }
