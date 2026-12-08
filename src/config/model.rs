@@ -1,4 +1,7 @@
-use std::{collections::BTreeSet, num::NonZeroUsize};
+use std::{
+    collections::BTreeSet,
+    num::{NonZeroU16, NonZeroUsize},
+};
 
 use crossterm::event::KeyModifiers;
 use serde::{de, Deserialize, Deserializer, Serialize};
@@ -974,6 +977,9 @@ pub struct UiConfig {
     pub pane_borders: PaneBordersConfig,
     /// Draw borders along the outside edge of the pane area. Default: true.
     pub pane_outer_borders: bool,
+    /// Cap each pane's terminal at this many columns and center it in the
+    /// pane, leaving the margins blank. Default: None (full width).
+    pub pane_max_width: Option<NonZeroU16>,
     /// Draw interactive scrollbars beside terminal panes. Default: true.
     pub pane_scrollbars: bool,
     /// Keep split panes visually separated instead of sharing divider borders. Default: true.
@@ -1215,6 +1221,7 @@ impl Default for UiConfig {
             prompt_new_workspace_name: false,
             pane_borders: PaneBordersConfig::Auto,
             pane_outer_borders: true,
+            pane_max_width: None,
             pane_scrollbars: true,
             pane_gaps: true,
             show_agent_labels_on_pane_borders: false,
@@ -1522,6 +1529,7 @@ status_indicators = "symbols"
         let default_config = Config::default();
         assert_eq!(default_config.ui.pane_borders, PaneBordersConfig::Auto);
         assert!(default_config.ui.pane_outer_borders);
+        assert_eq!(default_config.ui.pane_max_width, None);
         assert!(default_config.ui.pane_scrollbars);
         assert!(default_config.ui.pane_gaps);
         assert!(!default_config.ui.show_agent_labels_on_pane_borders);
@@ -1537,6 +1545,7 @@ status_indicators = "symbols"
 [ui]
 pane_borders = "always"
 pane_outer_borders = false
+pane_max_width = 120
 pane_scrollbars = false
 pane_gaps = true
 show_agent_labels_on_pane_borders = true
@@ -1554,6 +1563,7 @@ tab_bar_right_separator = " · "
         let config: Config = toml::from_str(toml).unwrap();
         assert_eq!(config.ui.pane_borders, PaneBordersConfig::Always);
         assert!(!config.ui.pane_outer_borders);
+        assert_eq!(config.ui.pane_max_width, NonZeroU16::new(120));
         assert!(!config.ui.pane_scrollbars);
         assert!(config.ui.pane_gaps);
         assert!(config.ui.show_agent_labels_on_pane_borders);

@@ -2449,6 +2449,47 @@ async fn geometry_reapply_replaces_a_controller_that_left_the_tab() {
 }
 
 #[tokio::test]
+async fn config_reload_resizes_viewed_panes_to_new_pane_geometry() {
+    let _guard = crate::config::test_config_env_lock().lock().unwrap();
+    let mut server = test_headless_server();
+    let mut workspace = crate::workspace::Workspace::test_new("reload-geometry");
+    let pane = workspace.tabs[0].root_pane;
+    workspace.insert_test_runtime(
+        pane,
+        crate::terminal::TerminalRuntime::test_with_screen_bytes(80, 24, b""),
+    );
+    server.app.state.workspaces = vec![workspace];
+    server.app.state.active = Some(0);
+    server.app.state.selected = 0;
+    server.app.state.mode = crate::app::Mode::Terminal;
+    let (control, _) = connect_test_shell(&mut server, 67, 100, 30);
+    let _ = control.recv().expect("snapshot");
+    let pane_cols = |server: &HeadlessServer| {
+        server.app.state.workspaces[0].test_runtimes[&pane]
+            .current_size()
+            .1
+    };
+    assert!(pane_cols(&server) > 20);
+
+    let dir = std::env::temp_dir().join(format!("herdr-reload-geometry-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "[ui]\npane_max_width = 20\n").unwrap();
+    let previous = std::env::var_os(crate::config::CONFIG_PATH_ENV_VAR);
+    std::env::set_var(crate::config::CONFIG_PATH_ENV_VAR, &path);
+    let report = server.reload_server_config(false);
+    match previous {
+        Some(value) => std::env::set_var(crate::config::CONFIG_PATH_ENV_VAR, value),
+        None => std::env::remove_var(crate::config::CONFIG_PATH_ENV_VAR),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(report.status, crate::config::ConfigReloadStatus::Applied);
+    assert_eq!(pane_cols(&server), 20);
+    shutdown_test_runtimes(&mut server);
+}
+
+#[tokio::test]
 async fn client_shell_tabs_render_accept_input_and_resize_independently() {
     let mut server = test_headless_server();
     let mut workspace = crate::workspace::Workspace::test_new("independent-geometry");
