@@ -1,7 +1,7 @@
 id = "claude"
-version = "2026.11.28.1"
+version = "2026.12.09.1"
 min_engine_version = 2
-updated_at = "2026-11-25T00:00:00Z"
+updated_at = "2026-12-09T00:00:00Z"
 aliases = ["claude-code"]
 
 [[rules]]
@@ -120,15 +120,17 @@ priority = 980
 region = "whole_recent"
 visible_blocker = true
 
-# Bind every control to the same footer. After `enter to select` accept any
-# single-line hint (or two wrapped lines) before `esc to cancel`, so
-# `n to add notes`, `Tab to switch questions`, and similar prompts match
-# (#5741). The cancel line and the blank lines under the footer may carry a
-# trailing right-hand side-pane column (`│`, issue #5741). After the name
-# divider, accept only a counted task panel with marked rows and optional
-# pending overflow (with an optional completed count, issue #5741).
-# Free-form activity can be newer output (#4573).
-regex = ['(?i)(?:^|\n)[ \t]*enter\s+to\s+(?:confirm|select)(?:[^\n]{0,159}|[ \t]*·[^\n]*\n[ \t]*·?[^\n]{0,159})?\n?[ \t]*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z']
+# Bind every control to the same footer. The enter-first matcher requires a
+# dot-separated hint for select (confirm keeps its plain `· Esc` form), while
+# the navigate-first matcher accepts 2.1.339's reordered footer and tab-switch
+# hints. Hints may wrap, and the cancel line and blank rows may carry a
+# trailing side-pane column. After the name divider, accept only a counted task
+# panel with marked rows and optional pending/completed overflow. Free-form
+# activity newer than the footer remains excluded (#4573, #5741).
+any = [
+  { regex = ['(?i)(?:^|\n)[ \t]*enter\s+to\s+(?:confirm|select\s*·\s*[^·─\s][^·─]{0,158}(?:\s*·\s*[^·─\s][^·─]{0,158})*?)\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+  { regex = ['(?i)(?:^|\n)[ \t]*(?:↑/↓|↑↓|tab/arrow\s+keys|arrow\s+keys|arrows)\s+to\s+navigate(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*enter\s+to\s+(?:confirm|select)(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+]
 
 [[rules]]
 id = "dynamic_workflow_prompt"
