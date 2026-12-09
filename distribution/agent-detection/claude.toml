@@ -1,13 +1,19 @@
 id = "claude"
-version = "2026.10.11.1"
+version = "2026.12.09.1"
 min_engine_version = 2
-updated_at = "2026-10-11T00:00:00Z"
+updated_at = "2026-12-09T00:00:00Z"
 aliases = ["claude-code"]
 
 [[rules]]
 id = "osc_title_working"
 state = "working"
-priority = 1100
+# The CLI can stop updating its title while the turn is over (Agent Teams
+# view, modal dialogs), so a busy glyph may outlive the turn (#6183). Current
+# screen evidence outranks the title: blocked forms (980), the live turn
+# spinner (970), and the visible prompt box (950). Keep the title above the
+# historical-text rules (850 and below) so old scrollback cannot silence a
+# live busy title.
+priority = 940
 region = "osc_title"
 visible_working = true
 # Braille covers <= 2.1.227; half-circles are the 2.1.228 busy spinner.
@@ -82,15 +88,28 @@ state = "blocked"
 priority = 980
 region = "after_last_horizontal_rule"
 visible_blocker = true
-contains = ["esc to cancel"]
 any = [
-  { contains = ["enter to confirm"] },
-  { contains = ["enter to select"], any = [
-    { contains = ["tab/arrow keys to navigate"] },
-    { contains = ["arrow keys to navigate"] },
-    { contains = ["arrows to navigate"] },
-    { contains = ["↑/↓ to navigate"] },
-    { contains = ["↑↓ to navigate"] },
+  { all = [
+    { contains = ["enter to confirm"] },
+    { regex = ['(?i)esc\s+to\s+cancel'] },
+  ] },
+  { all = [
+    { contains = ["enter to select"] },
+    { any = [
+      { contains = ["tab/arrow keys to navigate"] },
+      { contains = ["arrow keys to navigate"] },
+      { contains = ["arrows to navigate"] },
+      { regex = ['(?i)↑/?↓\s+to\s+navigate'] },
+    ] },
+    { regex = ['(?i)esc\s+to\s+cancel'] },
+  ] },
+  # Footers whose middle hint is not a navigate hint at all (issue #5741
+  # follow-up: `ctrl+g to edit in …`). Require at least one `·`-separated
+  # hint segment so a bare select/cancel pair stays unmatched; single-line
+  # only, wrapped novel hints stay for the navigate branches.
+  { all = [
+    { contains = ["enter to select"] },
+    { regex = ['(?i)enter\s+to\s+select[^·\n]*·[^\n]*esc\s+to\s+cancel'] },
   ] },
 ]
 
@@ -101,10 +120,17 @@ priority = 980
 region = "whole_recent"
 visible_blocker = true
 
-# Bind every control to the same footer, allowing wrapping between words.
-# After the name divider, accept only a counted task panel with marked rows
-# and optional pending overflow. Free-form activity can be newer output (#4573).
-regex = ['(?i)(?:^|\n)[ \t]*enter\s+to\s+(?:confirm|select\s+·\s+(?:(?:tab/arrow|arrow)\s+keys|arrows|↑/↓|↑↓)\s+to\s+navigate)\s+·\s+esc\s+to\s+cancel[ \t]*\n(?:[ \t]*\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending)?)?(?:\n[ \t]*)*\z']
+# Bind every control to the same footer. The enter-first matcher requires a
+# dot-separated hint for select (confirm keeps its plain `· Esc` form), while
+# the navigate-first matcher accepts 2.1.339's reordered footer and tab-switch
+# hints. Hints may wrap, and the cancel line and blank rows may carry a
+# trailing side-pane column. After the name divider, accept only a counted task
+# panel with marked rows and optional pending/completed overflow. Free-form
+# activity newer than the footer remains excluded (#4573, #5741).
+any = [
+  { regex = ['(?i)(?:^|\n)[ \t]*enter\s+to\s+(?:confirm|select\s*·\s*[^·─\s][^·─]{0,158}(?:\s*·\s*[^·─\s][^·─]{0,158})*?)\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+  { regex = ['(?i)(?:^|\n)[ \t]*(?:↑/↓|↑↓|tab/arrow\s+keys|arrow\s+keys|arrows)\s+to\s+navigate(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*enter\s+to\s+(?:confirm|select)(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+]
 
 [[rules]]
 id = "dynamic_workflow_prompt"
