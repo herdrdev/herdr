@@ -55,6 +55,11 @@ impl TerminalRuntime {
     }
 
     #[cfg(unix)]
+    pub(crate) fn latest_program_status_report(&self) -> Option<crate::pane::ProgramStatusReport> {
+        self.0.latest_program_status_report()
+    }
+
+    #[cfg(unix)]
     pub fn handoff_history_ansi(&self) -> Option<String> {
         self.0.handoff_history_ansi()
     }
@@ -245,12 +250,22 @@ impl TerminalRuntime {
         self.0.agent_detection_reset_notify_for_test()
     }
 
-    pub fn set_full_lifecycle_authority_active(&self, active: bool) {
-        self.0.set_full_lifecycle_authority_active(active);
+    pub(crate) fn sync_detection_authority(&self, terminal: &super::TerminalState) {
+        use crate::pane::DetectionAuthority;
+        let authority = if terminal.program_status_active() {
+            DetectionAuthority::Program
+        } else if terminal.full_lifecycle_hook_authority_active() {
+            DetectionAuthority::Hook
+        } else {
+            DetectionAuthority::Process
+        };
+        self.0
+            .set_self_reported_agent_active(terminal.self_reported_agent_active());
+        self.0.set_detection_authority(authority);
     }
 
-    pub fn set_self_reported_agent_active(&self, active: bool) {
-        self.0.set_self_reported_agent_active(active);
+    pub(crate) fn accept_reported_shell_return(&self, observed_at: std::time::Instant) -> bool {
+        self.0.accept_reported_shell_return(observed_at)
     }
 
     pub fn resize(&self, rows: u16, cols: u16, cell_width_px: u32, cell_height_px: u32) {

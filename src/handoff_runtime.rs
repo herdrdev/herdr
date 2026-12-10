@@ -29,6 +29,17 @@ pub(crate) struct HandoffRuntimeState {
     pub initial_history_ansi: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_state: Option<crate::terminal::state::HandoffAgentState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program_status: Option<HandoffProgramStatus>,
+}
+
+#[cfg(unix)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct HandoffProgramStatus {
+    pub state: crate::detect::AgentState,
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_agent_label: Option<String>,
 }
 
 #[cfg(unix)]

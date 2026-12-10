@@ -1,7 +1,7 @@
 id = "copilot"
-version = "2026.08.29.1"
+version = "2026.12.05.2"
 min_engine_version = 1
-updated_at = "2026-08-29T00:00:00Z"
+updated_at = "2026-12-05T00:00:00Z"
 aliases = ["github-copilot", "ghcs"]
 
 [[rules]]
@@ -10,26 +10,33 @@ state = "blocked"
 priority = 300
 region = "whole_recent"
 visible_blocker = true
-all = [
-  { any = [
-    { contains = ["esc to cancel"] },
-    { contains = ["esc cancel"] },
-  ] },
-  { any = [
-    { contains = ["enter to select"] },
-    { contains = ["enter to confirm"] },
-    { contains = ["enter to submit"] },
-    { contains = ["enter accept"] },
-  ] },
+# Pair hints on one footer, including narrow wraps and adjacent bordered footer rows.
+any = [
+  { regex = ['''
+(?imx)^[\x20\t│║|]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*
+ \be\r?\n?n\r?\n?t\r?\n?e\r?\n?r (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:(?:to[\x20\t]+)?s\r?\n?e\r?\n?l\r?\n?e\r?\n?c\r?\n?t|to[\x20\t]+(?:confirm|submit)|accept)\b
+ [\x20\t]*(?:[·•,|][^│║|·•,\r\n]+)*[\x20\t]*
+ (?:[·•,|][\x20\t]*|[\x20\t]+|[\x20\t│║|·•,]*\r?\n[\x20\t│║|·•,]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*)
+ \be\r?\n?s\r?\n?c (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:to[\x20\t]+)?c\r?\n?a\r?\n?n\r?\n?c\r?\n?e\r?\n?l\b
+ [\x20\t]*(?:[·•,│║|]|$)
+  '''] },
+  { regex = ['''
+(?imx)^[\x20\t│║|]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*
+ \be\r?\n?s\r?\n?c (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:to[\x20\t]+)?c\r?\n?a\r?\n?n\r?\n?c\r?\n?e\r?\n?l\b
+ [\x20\t]*(?:[·•,|][^│║|·•,\r\n]+)*[\x20\t]*
+ (?:[·•,|][\x20\t]*|[\x20\t]+|[\x20\t│║|·•,]*\r?\n[\x20\t│║|·•,]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*)
+ \be\r?\n?n\r?\n?t\r?\n?e\r?\n?r (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:(?:to[\x20\t]+)?s\r?\n?e\r?\n?l\r?\n?e\r?\n?c\r?\n?t|to[\x20\t]+(?:confirm|submit)|accept)\b
+ [\x20\t]*(?:[·•,│║|]|$)
+  '''] },
 ]
 
 [[rules]]
 id = "background_agents_working"
 state = "working"
 priority = 110
-region = "bottom_non_empty_lines(6)"
+region = "bottom_non_empty_lines(14)"
 visible_working = true
-line_regex = ['^\s*◎\s+Waiting for background agents(?:\s|·|$)']
+line_regex = ['(?i)^\s*(?:[a-z][a-z0-9 -]{0,20}\s*·\s*)*[◎◉●○\u2801-\u28ff]\s+Waiting for background agents(?:\s|·|$)']
 
 [[rules]]
 id = "working_cancel_hint"
@@ -43,3 +50,12 @@ any = [
   { contains = ["esc again to cancel"] },
   { contains = ["esc interrupt"] }
 ]
+
+[[rules]]
+id = "working_interrupt_footer"
+state = "working"
+priority = 105
+region = "bottom_non_empty_lines(14)"
+visible_working = true
+# The interrupt hint can wrap onto the next visible row in a narrow pane.
+regex = ['(?im)^[ \t]*(?:[a-z][a-z0-9 -]{0,20}[ \t]*·[ \t]*)*[◎◉●○\u2801-\u28ff][ \t]+\S[^\r\n]*?(?:[ \t(]+|\r?\n[ \t]*(?:·[ \t]*)?(?:\d+(?:\.\d+)? [KMG]?i?B[ \t]+)?\(?)(?:ctrl\+c|esc esc)[ \t]+interrupt\b']
