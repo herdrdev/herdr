@@ -688,6 +688,93 @@ fn all_bundled_manifests_parse_and_validate() {
     }
 }
 
+fn collect_contains_needles_gate(
+    gate: &ManifestGate,
+    where_: &str,
+    out: &mut Vec<(String, String)>,
+) {
+    for needle in &gate.contains {
+        out.push((where_.to_string(), needle.clone()));
+    }
+    for nested in gate.all.iter().chain(&gate.any).chain(&gate.not_gate) {
+        collect_contains_needles_gate(nested, where_, out);
+    }
+}
+
+fn collect_contains_needles_rule(rule: &ManifestRule, out: &mut Vec<(String, String)>) {
+    let where_ = format!("rule {}", rule.id);
+    for needle in &rule.contains {
+        out.push((where_.clone(), needle.clone()));
+    }
+    for nested in rule.all.iter().chain(&rule.any).chain(&rule.not_gate) {
+        collect_contains_needles_gate(nested, &where_, out);
+    }
+}
+
+// `#6360`: a needle with leading/trailing whitespace silently never matches
+// when the rendered text ends the line there (e.g. "1 Yes, trust" at EOL).
+// Four bundled needles intentionally carry edge whitespace as a mid-line
+// boundary word-join (amp osc_title, codex " to interrupt)", hermes "for ",
+// kimi " choose"); every other contains needle must be trimmed.
+#[test]
+fn bundled_contains_needles_have_no_unintended_edge_whitespace() {
+    const INTENTIONAL_EDGE_WHITESPACE: &[(&str, &str)] = &[
+        ("amp", " - amp - "),
+        ("codex", " to interrupt)"),
+        ("hermes", "for "),
+        ("kimi", " choose"),
+    ];
+    let mut violations = Vec::new();
+    for agent in Agent::SCREEN_MANIFEST_AGENTS {
+        let manifest = bundled_manifest(agent)
+            .unwrap_or_else(|| panic!("missing bundled manifest for {}", agent_label(agent)));
+        let mut needles = Vec::new();
+        for rule in &manifest.rules {
+            collect_contains_needles_rule(rule, &mut needles);
+        }
+        for (where_, needle) in needles {
+            if needle != needle.trim()
+                && !INTENTIONAL_EDGE_WHITESPACE
+                    .contains(&(agent_label(agent), needle.as_str()))
+            {
+                violations.push(format!(
+                    "{} {where_} needle {needle:?} has leading/trailing whitespace",
+                    agent_label(agent)
+                ));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "trim unintended edge-whitespace contains needles:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn devin_workspace_trust_prompt_matches_at_end_of_line() {
+    // Fixture from herdrdev/herdr#6360: "Yes, trust" is the last text on
+    // its line, so a trailing-space needle can never match.
+    let pane = " \u{2731} Do you trust the authors of this directory?\n   For security, devin should not be run in directories with untrusted content.\n\n ~/some/project\n\n \u{276d} 1 Yes, trust\n   2 No, exit\n";
+    let result = with_manifest_dirs("devin-trust-prompt", || explain(Agent::Devin, pane));
+    assert_eq!(result.state, AgentState::Blocked);
+    assert_eq!(
+        result.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+        Some("workspace_trust_prompt")
+    );
+}
+
+#[test]
+fn devin_tool_reading_timeout_matches_at_end_of_line() {
+    let pane = "Reading shell\nTimeout: 30s\n";
+    let result = with_manifest_dirs("devin-reading-shell", || explain(Agent::Devin, pane));
+    assert_eq!(result.state, AgentState::Working);
+    assert_eq!(
+        result.matched_rule.as_ref().map(|rule| rule.id.as_str()),
+        Some("tool_reading_timeout")
+    );
+}
+
 #[test]
 fn manifest_validation_rejects_unknown_fields_empty_rules_invalid_regions_and_regexes() {
     assert!(parse_manifest(

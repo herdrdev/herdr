@@ -1,7 +1,7 @@
 id = "devin"
-version = "2026.06.15.1"
+version = "2026.06.15.2"
 min_engine_version = 1
-updated_at = "2026-06-15T00:00:00Z"
+updated_at = "2026-12-10T02:05:03Z"
 aliases = ["devin-cli", "devin cli"]
 
 [[rules]]
@@ -13,7 +13,7 @@ visible_blocker = true
 contains = [
   "do you trust the authors of this directory?",
   "with untrusted content.",
-  "yes, trust ",
+  "yes, trust",
 ]
 
 [[rules]]
@@ -52,7 +52,7 @@ state = "working"
 priority = 180
 region = "bottom_non_empty_lines(8)"
 visible_working = true
-contains = ["reading shell ", "timeout:"]
+contains = ["reading shell", "timeout:"]
 not = [
   { contains = ["approve once", "esc cancel"] },
 ]
