@@ -310,14 +310,18 @@ pub fn validated_sidebar_bounds(min: u16, max: u16) -> Option<(u16, u16)> {
 
 /// Interface language for CLI messages and status text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
-#[serde(rename_all = "lowercase")]
 pub enum LanguageConfig {
     #[default]
-    En,
-    Ru,
-    Uk,
-    Pl,
-    Be,
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "ru")]
+    Russian,
+    #[serde(rename = "uk")]
+    Ukrainian,
+    #[serde(rename = "pl")]
+    Polish,
+    #[serde(rename = "be")]
+    Belarusian,
 }
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]

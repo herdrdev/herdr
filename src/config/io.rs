@@ -661,11 +661,11 @@ pub fn language_from_config() -> LanguageConfig {
         return LanguageConfig::default();
     };
     match table.get("language").and_then(toml::Value::as_str) {
-        Some("ru") => LanguageConfig::Ru,
-        Some("uk") => LanguageConfig::Uk,
-        Some("pl") => LanguageConfig::Pl,
-        Some("be") => LanguageConfig::Be,
-        _ => LanguageConfig::En,
+        Some("ru") => LanguageConfig::Russian,
+        Some("uk") => LanguageConfig::Ukrainian,
+        Some("pl") => LanguageConfig::Polish,
+        Some("be") => LanguageConfig::Belarusian,
+        _ => LanguageConfig::English,
     }
 }
 
@@ -872,7 +872,7 @@ mod tests {
     fn language_from_config_reads_ru_and_defaults_to_en() {
         let _guard = crate::config::test_config_env_lock().lock().unwrap();
         let dir = std::env::temp_dir().join(format!(
-            "herdr-i18n-lang-{}-{}",
+            "herdr-i18n-language-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -883,25 +883,25 @@ mod tests {
         let path = dir.join("config.toml");
 
         std::env::set_var(CONFIG_PATH_ENV_VAR, &path);
-        assert_eq!(language_from_config(), LanguageConfig::En);
+        assert_eq!(language_from_config(), LanguageConfig::English);
 
         std::fs::write(&path, "language = \"ru\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Ru);
+        assert_eq!(language_from_config(), LanguageConfig::Russian);
 
         std::fs::write(&path, "language = \"uk\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Uk);
+        assert_eq!(language_from_config(), LanguageConfig::Ukrainian);
 
         std::fs::write(&path, "language = \"pl\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Pl);
+        assert_eq!(language_from_config(), LanguageConfig::Polish);
 
         std::fs::write(&path, "language = \"be\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Be);
+        assert_eq!(language_from_config(), LanguageConfig::Belarusian);
 
         std::fs::write(&path, "language = \"fr\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::En);
+        assert_eq!(language_from_config(), LanguageConfig::English);
 
         std::fs::write(&path, "not = [valid").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::En);
+        assert_eq!(language_from_config(), LanguageConfig::English);
 
         std::env::remove_var(CONFIG_PATH_ENV_VAR);
         let _ = std::fs::remove_dir_all(&dir);
