@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Russian localization for the CLI: set `language = "ru"` in `config.toml` or run `herdr config set language ru` to translate `--help`, config/channel commands, and CLI status messages. `HERDR_LANG=ru` overrides the setting for a single run. TUI strings remain English for now. (#6336)
+
 ## [0.9.5] - 2026-10-14
 
 This is a hotfix release for v0.9.4. See the v0.9.4 notes for the full feature release: https://github.com/herdrdev/herdr/releases/tag/v0.9.4
