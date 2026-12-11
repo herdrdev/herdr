@@ -175,7 +175,7 @@ fn run_channel_command(args: &[String]) -> std::io::Result<i32> {
 
 fn channel_set(args: &[String]) -> std::io::Result<i32> {
     let Some(channel) = parse_channel_set_arg(args) else {
-        eprintln!("usage: herdr channel set <stable|preview>");
+        eprintln!("{}", crate::i18n::translate("msg.channel_set_usage"));
         return Ok(2);
     };
 
@@ -195,8 +195,11 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     };
     if let Err(err) = content.parse::<toml::Value>() {
         eprintln!(
-            "config file at {} is invalid TOML: {err}. Fix it before changing the update channel.",
-            path.display()
+            "{}",
+            crate::i18n::translate("msg.config_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::translate("msg.channel_context"))
         );
         return Ok(1);
     }
@@ -209,8 +212,11 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     );
     if let Err(err) = updated.parse::<toml::Value>() {
         eprintln!(
-            "changing the update channel would make {} invalid TOML: {err}; leaving config unchanged",
-            path.display()
+            "{}",
+            crate::i18n::translate("msg.config_update_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::translate("msg.channel_context"))
         );
         return Ok(1);
     }
@@ -219,8 +225,10 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     }
     std::fs::write(&path, updated)?;
     println!(
-        "Herdr update channel set to {channel} in {}.",
-        path.display()
+        "{}",
+        crate::i18n::translate("msg.channel_set")
+            .replace("{channel}", channel)
+            .replace("{path}", &path.display().to_string())
     );
 
     match channel_set_install_action(
@@ -235,8 +243,14 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
 
     crate::platform::end_cli_output();
     if let Err(err) = crate::update::self_update(crate::update::SelfUpdateOptions::default()) {
-        eprintln!("update failed: {err}");
-        eprintln!("Run `herdr update` to retry.");
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.update_failed").replace("{err}", &err.to_string())
+        );
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.channel_set_install_action")
+        );
         return Ok(1);
     }
 
@@ -279,9 +293,17 @@ fn channel_set_install_action(
 }
 
 fn print_channel_help() {
-    eprintln!("herdr channel commands:");
-    eprintln!("  herdr channel show                  print the configured update channel");
-    eprintln!("  herdr channel set <stable|preview>  choose the update channel");
+    eprintln!("{}", crate::i18n::translate("msg.channel_help"));
+    eprintln!(
+        "  {:<38} {}",
+        "herdr channel show",
+        crate::i18n::translate("msg.channel_show_desc")
+    );
+    eprintln!(
+        "  {:<38} {}",
+        "herdr channel set <stable|preview>",
+        crate::i18n::translate("msg.channel_set_desc")
+    );
 }
 
 fn run_config_command(args: &[String]) -> std::io::Result<i32> {
@@ -293,6 +315,7 @@ fn run_config_command(args: &[String]) -> std::io::Result<i32> {
     match subcommand {
         "check" => config_check(&args[1..]),
         "reset-keys" => config_reset_keys(&args[1..]),
+        "set" => config_set(&args[1..]),
         "help" | "--help" | "-h" => {
             print_config_help();
             Ok(0)
@@ -308,20 +331,20 @@ fn config_check(args: &[String]) -> std::io::Result<i32> {
     match args {
         [] => {}
         [flag] if matches!(flag.as_str(), "help" | "--help" | "-h") => {
-            eprintln!("usage: herdr config check");
+            eprintln!("{}", crate::i18n::translate("msg.config_check_usage"));
             return Ok(0);
         }
         _ => {
-            eprintln!("usage: herdr config check");
+            eprintln!("{}", crate::i18n::translate("msg.config_check_usage"));
             return Ok(2);
         }
     }
 
     let diagnostics = crate::config::Config::load().diagnostics;
     if diagnostics.is_empty() {
-        println!("config: ok");
+        println!("{}", crate::i18n::translate("msg.config_ok"));
     } else {
-        println!("config: issues found");
+        println!("{}", crate::i18n::translate("msg.config_issues"));
         for diagnostic in &diagnostics {
             println!("{diagnostic}");
         }
@@ -332,15 +355,16 @@ fn config_check(args: &[String]) -> std::io::Result<i32> {
 
 fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
     if !args.is_empty() {
-        eprintln!("usage: herdr config reset-keys");
+        eprintln!("{}", crate::i18n::translate("msg.config_reset_keys_usage"));
         return Ok(2);
     }
 
     let path = crate::config::config_path();
     if !path.exists() {
         println!(
-            "No config file found at {}. Built-in v2 keybindings already apply.",
-            path.display()
+            "{}",
+            crate::i18n::translate("msg.config_reset_no_file")
+                .replace("{path}", &path.display().to_string())
         );
         return Ok(0);
     }
@@ -350,24 +374,28 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
         Ok(value) => value,
         Err(err) => {
             eprintln!(
-                "config file at {} is invalid TOML: {err}. Fix it manually or move it aside to use defaults.",
-                path.display()
+                "{}",
+                crate::i18n::translate("msg.config_reset_invalid_toml")
+                    .replace("{path}", &path.display().to_string())
+                    .replace("{err}", &err.to_string())
             );
             return Ok(1);
         }
     };
     let Some(table) = parsed.as_table() else {
         eprintln!(
-            "config file at {} is invalid TOML: top-level config must be a table.",
-            path.display()
+            "{}",
+            crate::i18n::translate("msg.config_reset_not_table")
+                .replace("{path}", &path.display().to_string())
         );
         return Ok(1);
     };
 
     if !table.contains_key("keys") {
         println!(
-            "No [keys] config found in {}. Built-in v2 keybindings already apply.",
-            path.display()
+            "{}",
+            crate::i18n::translate("msg.config_reset_no_keys")
+                .replace("{path}", &path.display().to_string())
         );
         return Ok(0);
     }
@@ -375,15 +403,18 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
     let (updated, removed) = crate::config::remove_keybinding_config_sections(&content);
     if !removed {
         eprintln!(
-            "could not safely remove keybinding config from {} without rewriting comments; edit the file manually or remove the top-level keys setting.",
-            path.display()
+            "{}",
+            crate::i18n::translate("msg.config_reset_unsafe")
+                .replace("{path}", &path.display().to_string())
         );
         return Ok(1);
     }
     if let Err(err) = updated.parse::<toml::Value>() {
         eprintln!(
-            "removing keybinding config would make {} invalid TOML: {err}; leaving config unchanged",
-            path.display()
+            "{}",
+            crate::i18n::translate("msg.config_reset_would_invalidate")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
         );
         return Ok(1);
     }
@@ -392,18 +423,104 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
     std::fs::copy(&path, &backup_path)?;
     std::fs::write(&path, updated)?;
 
-    println!("Created backup: {}", backup_path.display());
     println!(
-        "Removed [keys], [keys.indexed], and [[keys.command]] from {}.",
-        path.display()
+        "{}",
+        crate::i18n::translate("msg.config_reset_backup")
+            .replace("{path}", &backup_path.display().to_string())
     );
-    println!("Built-in v2 keybindings will apply after Herdr restarts or reloads config.");
-    println!("If a Herdr server is running, run `herdr server reload-config` to apply this now.");
     println!(
-        "To restore: cp {} {}",
-        backup_path.display(),
-        path.display()
+        "{}",
+        crate::i18n::translate("msg.config_reset_removed")
+            .replace("{path}", &path.display().to_string())
     );
+    println!("{}", crate::i18n::translate("msg.config_reset_restart"));
+    println!("{}", crate::i18n::translate("msg.config_reset_reload"));
+    println!(
+        "{}",
+        crate::i18n::translate("msg.config_reset_restore")
+            .replace("{backup}", &backup_path.display().to_string())
+            .replace("{path}", &path.display().to_string())
+    );
+    Ok(0)
+}
+fn config_set(args: &[String]) -> std::io::Result<i32> {
+    let Some(key) = args.first().map(|arg| arg.as_str()) else {
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.config_set_language_usage")
+        );
+        return Ok(2);
+    };
+    if key != "language" {
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.config_set_language_usage")
+        );
+        return Ok(2);
+    }
+    let Some(language) = args.get(1).map(|arg| arg.as_str()) else {
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.config_set_language_usage")
+        );
+        return Ok(2);
+    };
+    let Some(parsed_language) = crate::i18n::Language::from_code(language) else {
+        eprintln!("{}", crate::i18n::translate("msg.error_prefix"));
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.unknown_language").replace("{language}", language)
+        );
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.config_set_language_usage")
+        );
+        return Ok(2);
+    };
+
+    let path = crate::config::config_path();
+    let content = if path.exists() {
+        std::fs::read_to_string(&path)?
+    } else {
+        String::new()
+    };
+    if let Err(err) = content.parse::<toml::Value>() {
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.config_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::translate("msg.language_context"))
+        );
+        return Ok(1);
+    }
+
+    let updated = crate::config::upsert_top_level_raw(
+        &content,
+        "language",
+        &format!("\"{}\"", parsed_language.code()),
+    );
+    if let Err(err) = updated.parse::<toml::Value>() {
+        eprintln!(
+            "{}",
+            crate::i18n::translate("msg.config_update_invalid_toml")
+                .replace("{path}", &path.display().to_string())
+                .replace("{err}", &err.to_string())
+                .replace("{context}", crate::i18n::translate("msg.language_context"))
+        );
+        return Ok(1);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, updated)?;
+    println!(
+        "{}",
+        crate::i18n::translate("msg.config_set_language")
+            .replace("{language}", parsed_language.code())
+            .replace("{path}", &path.display().to_string())
+    );
+    crate::i18n::set_language(parsed_language);
     Ok(0)
 }
 
@@ -467,7 +584,7 @@ fn session_attach_help(args: &[String]) -> std::io::Result<i32> {
         args.first().map(String::as_str),
         Some("help" | "--help" | "-h")
     ) {
-        eprintln!("usage: herdr session attach <name>");
+        eprintln!("{}", crate::i18n::translate("msg.session_attach_usage"));
         return Ok(0);
     }
     eprintln!("usage: herdr session attach <name>");
@@ -513,7 +630,10 @@ fn session_stop(args: &[String]) -> std::io::Result<i32> {
                     "session": session,
                 }));
             } else {
-                println!("stopped session {}", session.name);
+                println!(
+                    "{}",
+                    crate::i18n::translate("msg.session_stopped").replace("{name}", &session.name)
+                );
             }
             Ok(0)
         }
@@ -539,7 +659,10 @@ fn session_delete(args: &[String]) -> std::io::Result<i32> {
                     "session": session,
                 }));
             } else {
-                println!("deleted session {}", session.name);
+                println!(
+                    "{}",
+                    crate::i18n::translate("msg.session_deleted").replace("{name}", &session.name)
+                );
             }
             Ok(0)
         }
@@ -670,7 +793,12 @@ fn parse_terminal_session_options(
                 return Ok(Err(0));
             }
             other => {
-                eprintln!("unknown terminal session {command} option: {other}");
+                eprintln!(
+                    "{}",
+                    crate::i18n::translate("msg.terminal_unknown_option")
+                        .replace("{command}", command)
+                        .replace("{option}", other)
+                );
                 eprintln!("{usage}");
                 return Ok(Err(2));
             }
@@ -719,7 +847,10 @@ pub(super) fn parse_attach_target(args: &[String], usage: &str) -> Result<(Strin
                 return Err(0);
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!(
+                    "{}",
+                    crate::i18n::translate("msg.unknown_option").replace("{arg}", other)
+                );
                 return Err(2);
             }
         }
@@ -942,7 +1073,13 @@ fn parse_session_name_and_json(args: &[String], usage: &str) -> Result<(String, 
 }
 
 fn print_session_table(sessions: &[crate::session::SessionInfo]) {
-    println!("{:<20} {:<8} {:<48} socket", "name", "status", "directory");
+    println!(
+        "{:<20} {:<8} {:<48} {}",
+        crate::i18n::translate("msg.session_col_name"),
+        crate::i18n::translate("msg.session_col_status"),
+        crate::i18n::translate("msg.session_col_directory"),
+        crate::i18n::translate("msg.session_col_socket")
+    );
     for session in sessions {
         println!(
             "{:<20} {:<8} {:<48} {}",
@@ -977,28 +1114,47 @@ fn print_session_error(code: &str, message: &str) {
 }
 
 fn print_config_help() {
-    eprintln!("herdr config commands:");
-    eprintln!("  herdr config check  validate config.toml and print diagnostics");
-    eprintln!("  herdr config reset-keys  back up config.toml and remove custom keybindings");
+    eprintln!("{}", crate::i18n::translate("msg.config_help"));
+    eprintln!(
+        "  {:<34} {}",
+        "herdr config check",
+        crate::i18n::translate("msg.config_check_desc")
+    );
+    eprintln!(
+        "  {:<34} {}",
+        "herdr config reset-keys",
+        crate::i18n::translate("msg.config_reset_keys_desc")
+    );
+    eprintln!(
+        "  {:<34} {}",
+        "herdr config set language <en|ru|uk|pl|be>",
+        crate::i18n::translate("msg.config_set_desc")
+    );
 }
 
 fn print_terminal_help() {
-    eprintln!("herdr terminal commands:");
+    eprintln!("{}", crate::i18n::translate("msg.terminal_help_title"));
     eprintln!("  herdr terminal attach <terminal_id> [--takeover]");
     eprintln!("  herdr terminal session control <target> [--takeover] [--cols N] [--rows N]");
     eprintln!("  herdr terminal session observe <target> [--cols N] [--rows N]");
     eprintln!("  herdr terminal title set <title>");
     eprintln!("  herdr terminal title clear");
-    eprintln!("  detach from direct attach with ctrl+b q; send literal ctrl+b with ctrl+b ctrl+b");
+    eprintln!(
+        "{}",
+        crate::i18n::translate("msg.terminal_help_detach_hint")
+    );
 }
 
 fn print_session_help() {
-    eprintln!("herdr session commands:");
+    eprintln!("{}", crate::i18n::translate("msg.session_help_title"));
     eprintln!("  herdr session list [--json]");
     eprintln!("  herdr session attach <name>");
     eprintln!("  herdr session stop <name> [--json]");
     eprintln!("  herdr session delete <name> [--json]");
-    eprintln!("  use 'default' as <name> to target the default session for stop");
+    eprintln!(
+        "{}",
+        crate::i18n::translate("msg.session_help_default_hint")
+    );
 }
 
 fn _print_json<T: Serialize>(value: &T) {

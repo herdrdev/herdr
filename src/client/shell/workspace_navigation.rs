@@ -171,7 +171,7 @@ impl ClientShellState {
         };
         if !self.navigation_target_valid(&target) {
             self.receive_endpoint_unavailable(
-                "Workspace is no longer available; select a connected workspace".into(),
+                crate::i18n::translate("msg.workspace_unavailable").into(),
             );
             outcome.repaint = true;
             return;

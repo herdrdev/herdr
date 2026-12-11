@@ -28,8 +28,7 @@ impl ClientShellState {
                     )
                 {
                     self.receive_endpoint_unavailable(
-                        "Select an available workspace and press Enter before renaming or closing it"
-                            .into(),
+                        crate::i18n::translate("msg.action_workspace_required").into(),
                     );
                     outcome.repaint = true;
                     return;
@@ -381,10 +380,9 @@ impl ClientShellState {
             outcome.repaint |= self.push_endpoint_notice(
                 ClientEndpointNoticeKind::Unsupported,
                 method_name.clone(),
-                "Action unavailable",
-                format!(
-                    "This server does not support {method_name} yet. Update and restart it to enable this action."
-                ),
+                crate::i18n::translate("msg.action_unavailable"),
+                crate::i18n::translate("msg.action_unsupported")
+                    .replace("{method_name}", &method_name),
             );
             return false;
         }
@@ -431,7 +429,7 @@ impl ClientShellState {
         self.push_endpoint_notice(
             ClientEndpointNoticeKind::Rejected,
             "paste_rejected",
-            "Paste rejected",
+            crate::i18n::translate("msg.paste_rejected"),
             message,
         )
     }
@@ -440,7 +438,7 @@ impl ClientShellState {
         self.push_endpoint_notice(
             ClientEndpointNoticeKind::Unavailable,
             message.clone(),
-            "Endpoint unavailable",
+            crate::i18n::translate("msg.endpoint_unavailable"),
             message,
         )
     }
@@ -485,8 +483,7 @@ impl ClientShellState {
             request_id,
             Err(ClientShellEndpointError {
                 code: Some("endpoint_cancelled".into()),
-                message: "This server action was interrupted. Check its state before retrying."
-                    .into(),
+                message: crate::i18n::translate("msg.action_interrupted_state").into(),
             }),
         );
         debug_assert!(
@@ -541,25 +538,26 @@ impl ClientShellState {
                     "endpoint_timeout" => (
                         ClientEndpointNoticeKind::Timeout,
                         pending.method_name.clone(),
-                        "Server timed out",
-                        format!("This server did not respond to {}.", pending.method_name),
+                        crate::i18n::translate("msg.server_timed_out"),
+                        crate::i18n::translate("msg.server_no_response")
+                            .replace("{method_name}", &pending.method_name),
                     ),
                     "endpoint_cancelled" => (
                         ClientEndpointNoticeKind::Unavailable,
                         "cancelled".to_owned(),
-                        "Action interrupted",
+                        crate::i18n::translate("msg.action_interrupted"),
                         error.message.clone(),
                     ),
                     "server_unavailable" => (
                         ClientEndpointNoticeKind::Unavailable,
                         "server".to_owned(),
-                        "Server unavailable",
+                        crate::i18n::translate("msg.server_unavailable"),
                         error.message.clone(),
                     ),
                     _ => (
                         ClientEndpointNoticeKind::Rejected,
                         format!("{}:{code}", pending.method_name),
-                        "Action rejected",
+                        crate::i18n::translate("msg.action_rejected"),
                         error.message.clone(),
                     ),
                 };

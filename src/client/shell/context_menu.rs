@@ -4,28 +4,34 @@ impl ClientContextMenuOverlay {
     pub(super) fn items(&self) -> Vec<ClientContextMenuItem> {
         use ClientContextMenuAction as Action;
 
-        let item = |label, action| ClientContextMenuItem { label, action };
+        let item = |label_key: &'static str, action| ClientContextMenuItem {
+            label: crate::i18n::translate(label_key),
+            action,
+        };
         match &self.target {
             ClientContextMenuTarget::Workspace { is_git: false, .. } => {
-                vec![item("Rename", Action::Rename), item("Close", Action::Close)]
+                vec![
+                    item("msg.menu_rename", Action::Rename),
+                    item("msg.menu_close", Action::Close),
+                ]
             }
             ClientContextMenuTarget::Workspace {
                 is_linked_worktree: false,
                 has_worktree_children: false,
                 ..
             } => vec![
-                item("Rename", Action::Rename),
-                item("Close", Action::Close),
-                item("New worktree", Action::NewWorktree),
-                item("Open worktree...", Action::OpenWorktree),
+                item("msg.menu_rename", Action::Rename),
+                item("msg.menu_close", Action::Close),
+                item("msg.menu_new_worktree", Action::NewWorktree),
+                item("msg.menu_open_worktree", Action::OpenWorktree),
             ],
             ClientContextMenuTarget::Workspace {
                 is_linked_worktree: true,
                 ..
             } => vec![
-                item("Rename", Action::Rename),
-                item("Close", Action::Close),
-                item("Delete worktree checkout...", Action::RemoveWorktree),
+                item("msg.menu_rename", Action::Rename),
+                item("msg.menu_close", Action::Close),
+                item("msg.menu_delete_worktree", Action::RemoveWorktree),
             ],
             ClientContextMenuTarget::Workspace {
                 has_worktree_children: true,
@@ -33,22 +39,30 @@ impl ClientContextMenuOverlay {
                 collapsed,
                 ..
             } => vec![
-                item("Rename", Action::Rename),
+                item("msg.menu_rename", Action::Rename),
                 item(
-                    if *close_group { "Close group" } else { "Close" },
+                    if *close_group {
+                        "msg.menu_close_group"
+                    } else {
+                        "msg.menu_close"
+                    },
                     Action::Close,
                 ),
-                item("New worktree", Action::NewWorktree),
-                item("Open worktree...", Action::OpenWorktree),
+                item("msg.menu_new_worktree", Action::NewWorktree),
+                item("msg.menu_open_worktree", Action::OpenWorktree),
                 item(
-                    if *collapsed { "Expand" } else { "Collapse" },
+                    if *collapsed {
+                        "msg.menu_expand"
+                    } else {
+                        "msg.menu_collapse"
+                    },
                     Action::ToggleGroup,
                 ),
             ],
             ClientContextMenuTarget::Tab { .. } => vec![
-                item("New tab", Action::NewTab),
-                item("Rename", Action::Rename),
-                item("Close", Action::Close),
+                item("msg.menu_new_tab", Action::NewTab),
+                item("msg.menu_rename", Action::Rename),
+                item("msg.menu_close", Action::Close),
             ],
             ClientContextMenuTarget::Pane {
                 source_pane_id,
@@ -56,26 +70,26 @@ impl ClientContextMenuOverlay {
                 right_click_passthrough,
                 ..
             } => {
-                let mut items = vec![item("Rename pane", Action::RenamePane)];
+                let mut items = vec![item("msg.menu_rename_pane", Action::RenamePane)];
                 if *has_manual_label {
-                    items.push(item("Clear pane name", Action::ClearPaneName));
+                    items.push(item("msg.menu_clear_pane_name", Action::ClearPaneName));
                 }
                 if source_pane_id.is_some() {
-                    items.push(item("Swap with focused pane", Action::SwapWithFocusedPane));
+                    items.push(item("msg.menu_swap_pane", Action::SwapWithFocusedPane));
                 }
                 items.extend([
-                    item("Split right", Action::SplitRight),
-                    item("Split down", Action::SplitDown),
-                    item("Zoom", Action::Zoom),
+                    item("msg.menu_split_right", Action::SplitRight),
+                    item("msg.menu_split_down", Action::SplitDown),
+                    item("msg.menu_zoom", Action::Zoom),
                     item(
                         if *right_click_passthrough {
-                            "Use Herdr right-click menu"
+                            "msg.menu_right_click_herdr"
                         } else {
-                            "Send right-clicks to pane"
+                            "msg.menu_right_click_pane"
                         },
                         Action::ToggleRightClickPassthrough,
                     ),
-                    item("Close pane", Action::ClosePane),
+                    item("msg.menu_close_pane", Action::ClosePane),
                 ]);
                 items
             }
@@ -242,7 +256,7 @@ impl ClientShellState {
                     .map(|workspace| workspace.label.clone());
                 if let Some(label) = label {
                     self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-                        title: "rename workspace",
+                        title: crate::i18n::translate("msg.title_rename_workspace"),
                         input: TextEditor::new(&label, false),
                         target: ClientRenameTarget::Workspace { workspace_id },
                     }));
@@ -311,7 +325,7 @@ impl ClientShellState {
                         + 1)
                     .to_string();
                     self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-                        title: "new tab",
+                        title: crate::i18n::translate("msg.title_new_tab"),
                         input: TextEditor::new(&default_name, true),
                         target: ClientRenameTarget::NewTab {
                             workspace_id,
@@ -338,7 +352,7 @@ impl ClientShellState {
                     .and_then(|snapshot| snapshot.tabs.iter().find(|tab| tab.tab_id == tab_id));
                 if let Some(tab) = tab {
                     self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-                        title: "rename tab",
+                        title: crate::i18n::translate("msg.title_rename_tab"),
                         input: TextEditor::new(&tab.label, false),
                         target: ClientRenameTarget::Tab {
                             tab_id,
@@ -379,7 +393,7 @@ impl ClientShellState {
                         .and_then(|pane| pane.label.clone())
                 });
                 self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-                    title: "rename pane",
+                    title: crate::i18n::translate("msg.title_rename_pane"),
                     input: TextEditor::new(label.as_deref().unwrap_or_default(), label.is_none()),
                     target: ClientRenameTarget::Pane { pane_id },
                 }));

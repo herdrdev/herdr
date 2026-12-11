@@ -94,7 +94,7 @@ fn render_header_status(
             area.x,
             area.y,
             area.width,
-            " no workspace",
+            crate::i18n::translate("msg.mobile_no_workspace"),
             Style::default().fg(palette.text).bg(palette.panel_bg),
         );
         return;
@@ -265,7 +265,7 @@ fn render_agent_summary(
             area.x,
             area.y,
             area.width,
-            " no agents",
+            crate::i18n::translate("msg.mobile_no_agents"),
             Style::default()
                 .fg(config.palette.overlay1)
                 .bg(config.palette.panel_bg),
@@ -278,7 +278,7 @@ fn render_agent_summary(
             area.x,
             area.y,
             area.width,
-            " all idle",
+            crate::i18n::translate("msg.mobile_all_idle"),
             Style::default()
                 .fg(config.palette.overlay1)
                 .bg(config.palette.panel_bg),
@@ -407,7 +407,7 @@ pub(super) fn render_mobile_switcher(
         area.x,
         area.y,
         close.x.saturating_sub(area.x),
-        " switch",
+        crate::i18n::translate("msg.mobile_switch"),
         Style::default()
             .fg(palette.text)
             .bg(palette.panel_bg)
@@ -551,7 +551,7 @@ fn render_close_button(buffer: &mut Buffer, area: Rect, palette: &Palette) {
         label_x,
         area.y,
         area.width.saturating_sub(1),
-        "close",
+        crate::i18n::translate("msg.mobile_close"),
         Style::default()
             .fg(palette.overlay1)
             .bg(palette.surface0)

@@ -1,0 +1,969 @@
+# Interface strings for Herdr: one entry per key, all languages side by side.
+#
+# Conventions:
+# - Each section name is the translation key: translate("<key>").
+# - English is the reference and is required for every key; list other
+#   languages only when translated. A missing language falls back to English,
+#   and a missing English entry falls back to the key itself.
+# - Language codes are en, ru, uk, pl, be (see Language::from_code).
+# - A count-dependent key uses plural tables instead of a string, with CLDR
+#   categories: ru = { one = "{count} каталог", few = "…", many = "…" }.
+#   Read it with translate_plural("<key>", count).
+# - Entries are sorted by key and grouped by namespace; the order is for
+#   humans only, lookup is by key.
+[translations."app.name"]
+be = "herdr"
+en = "herdr"
+pl = "herdr"
+ru = "herdr"
+uk = "herdr"
+
+[translations."app.tagline"]
+be = "менеджар рабочых абласцей тэрмінала для ІІ-агентаў"
+en = "terminal workspace manager for AI coding agents"
+pl = "menedżer przestrzeni roboczych terminala dla agentów AI"
+ru = "менеджер рабочих областей терминала для ИИ-агентов"
+uk = "менеджер робочих областей терміналу для ШІ-агентів"
+
+# --- cli ---
+
+[translations."cli.advanced.title"]
+en = "Advanced commands:"
+ru = "Расширенные команды:"
+
+[translations."cli.common.title"]
+en = "Common commands:"
+ru = "Общие команды:"
+
+[translations."cli.config_path"]
+en = "Config:"
+ru = "Конфиг:"
+
+[translations."cli.env"]
+en = "Env:"
+ru = "Переменные окружения:"
+
+[translations."cli.home"]
+en = "Home:"
+ru = "Домашняя страница:"
+
+[translations."cli.logs"]
+en = "Logs:"
+ru = "Логи:"
+
+[translations."cli.options.title"]
+en = "Options:"
+ru = "Опции:"
+
+[translations."cli.skill"]
+en = "Skill:"
+ru = "Навык:"
+
+[translations."cli.skill_desc"]
+en = "herdr --skill prints agent instructions for driving herdr from a pane"
+ru = "herdr --skill печатает инструкции агента для управления herdr из панели"
+
+[translations."cli.usage.agent"]
+en = "       herdr agent <subcommand> ..."
+ru = "       herdr agent <подкоманда> ..."
+
+[translations."cli.usage.api"]
+en = "       herdr api <subcommand> ..."
+ru = "       herdr api <подкоманда> ..."
+
+[translations."cli.usage.channel"]
+en = "       herdr channel set <stable|preview>"
+ru = "       herdr channel set <стабильный|предварительный>"
+
+[translations."cli.usage.channel_sub"]
+en = "       herdr channel <subcommand> ..."
+ru = "       herdr channel <подкоманда> ..."
+
+[translations."cli.usage.completion"]
+en = "       herdr completion <shell>"
+ru = "       herdr completion <оболочка>"
+
+[translations."cli.usage.completion_zsh"]
+en = "       herdr completion zsh"
+ru = "       herdr completion zsh"
+
+[translations."cli.usage.config"]
+en = "       herdr config <subcommand> ..."
+ru = "       herdr config <подкоманда> ..."
+
+[translations."cli.usage.herdr"]
+en = "       herdr [options]"
+ru = "       herdr [опции]"
+
+[translations."cli.usage.integration"]
+en = "       herdr integration <subcommand> ..."
+ru = "       herdr integration <подкоманда> ..."
+
+[translations."cli.usage.machine"]
+en = "       herdr --machine <label-or-id> <command>"
+ru = "       herdr --machine <метка-или-id> <команда>"
+
+[translations."cli.usage.machine_cmd"]
+en = "       herdr machine <subcommand> ..."
+ru = "       herdr machine <подкоманда> ..."
+
+[translations."cli.usage.notification"]
+en = "       herdr notification <subcommand> ..."
+ru = "       herdr notification <подкоманда> ..."
+
+[translations."cli.usage.pane"]
+en = "       herdr pane <subcommand> ..."
+ru = "       herdr pane <подкоманда> ..."
+
+[translations."cli.usage.remote"]
+en = "       herdr --remote <ssh-target> [--session <name>]"
+ru = "       herdr --remote <цель-ssh> [--session <имя>]"
+
+[translations."cli.usage.server_reload"]
+en = "       herdr server reload-config"
+ru = "       herdr server reload-config"
+
+[translations."cli.usage.server_stop"]
+en = "       herdr server stop"
+ru = "       herdr server stop"
+
+[translations."cli.usage.session"]
+en = "       herdr --session <name> [options]"
+ru = "       herdr --session <имя> [опции]"
+
+[translations."cli.usage.session_attach"]
+en = "       herdr session attach <name>"
+ru = "       herdr session attach <имя>"
+
+[translations."cli.usage.session_cmd"]
+en = "       herdr session <subcommand> ..."
+ru = "       herdr session <подкоманда> ..."
+
+[translations."cli.usage.tab"]
+en = "       herdr tab <subcommand> ..."
+ru = "       herdr tab <подкоманда> ..."
+
+[translations."cli.usage.title"]
+be = "Выкарыстанне:"
+en = "Usage:"
+pl = "Użycie:"
+ru = "Использование:"
+uk = "Використання:"
+
+[translations."cli.usage.update"]
+en = "       herdr update [--handoff]"
+ru = "       herdr update [--handoff]"
+
+[translations."cli.usage.workspace"]
+en = "       herdr workspace <subcommand> ..."
+ru = "       herdr workspace <подкоманда> ..."
+
+[translations."cli.usage.worktree"]
+en = "       herdr worktree <subcommand> ..."
+ru = "       herdr worktree <подкоманда> ..."
+
+# --- cmd ---
+
+[translations."cmd.agent"]
+en = "Agent/terminal helpers over the socket API"
+ru = "Вспомогательные команды агента/терминала через API сокета"
+
+[translations."cmd.api"]
+en = "Inspect socket API metadata and live runtime state"
+ru = "Изучить метаданные API сокета и текущее состояние среды выполнения"
+
+[translations."cmd.channel"]
+en = "Manage the stable or preview update channel"
+ru = "Управлять каналом обновления стабильный или предварительный"
+
+[translations."cmd.channel_set"]
+en = "Choose the stable or preview update channel"
+ru = "Выбрать канал обновления стабильный или предварительный"
+
+[translations."cmd.completion_zsh"]
+en = "Generate shell completions for zsh"
+ru = "Сгенерировать дополнения оболочки для zsh"
+
+[translations."cmd.config_reset_keys"]
+en = "Back up config.toml and remove custom keybindings"
+ru = "Сделать резерт config.toml и удалить пользовательские привязки клавиш"
+
+[translations."cmd.herdr"]
+en = "Launch or attach to the persistent session"
+ru = "Запустить или прикрепиться к постоянной сессии"
+
+[translations."cmd.integration"]
+en = "Manage built-in agent integrations"
+ru = "Управлять встроенными интеграциями агентов"
+
+[translations."cmd.machine"]
+en = "Manage saved SSH machines"
+ru = "Управлять сохранёнными SSH-машинами"
+
+[translations."cmd.notification"]
+en = "Notification helpers over the socket API"
+ru = "Вспомогательные команды уведомлений через API сокета"
+
+[translations."cmd.pane"]
+en = "Pane control helpers over the socket API"
+ru = "Вспомогательные команды управления панелью через API сокета"
+
+[translations."cmd.server"]
+en = "Run as headless server"
+ru = "Запустить как головной сервер"
+
+[translations."cmd.server_reload"]
+en = "Reload config.toml in the running server"
+ru = "Перезагрузить config.toml в запущенном сервере"
+
+[translations."cmd.server_stop"]
+en = "Stop the running server via the API socket"
+ru = "Остановить запущенный сервер через API-сокет"
+
+[translations."cmd.session"]
+en = "Manage named persistent sessions"
+ru = "Управлять именованными постоянными сессиями"
+
+[translations."cmd.status"]
+en = "Show local client and running server status"
+ru = "Показать локальный клиент и запущенный сервер"
+
+[translations."cmd.tab"]
+en = "Tab helpers over the socket API"
+ru = "Вспомогательные команды вкладок через API сокета"
+
+[translations."cmd.update"]
+en = "Download and install the latest version"
+ru = "Скачать и установить последнюю версию"
+
+[translations."cmd.workspace"]
+en = "Workspace helpers over the socket API"
+ru = "Вспомогательные команды рабочей области через API сокета"
+
+[translations."cmd.worktree"]
+en = "Git worktree helpers over the socket API"
+ru = "Команды помощника git worktree через API сокета"
+
+# --- env ---
+
+[translations."env.herdr_config_path"]
+en = "HERDR_CONFIG_PATH overrides config file path"
+ru = "HERDR_CONFIG_PATH переопределяет путь к файлу конфигурации"
+
+# --- home ---
+
+[translations."home.url"]
+en = "https://herdr.dev"
+ru = "https://herdr.dev"
+
+# --- msg ---
+
+[translations."msg.action_interrupted"]
+en = "Action interrupted"
+ru = "Действие прервано"
+
+[translations."msg.action_interrupted_state"]
+en = "This server action was interrupted. Check its state before retrying."
+ru = "Действие сервера было прервано. Проверьте его состояние перед повтором."
+
+[translations."msg.action_rejected"]
+en = "Action rejected"
+ru = "Действие отклонено"
+
+[translations."msg.action_unavailable"]
+en = "Action unavailable"
+ru = "Действие недоступно"
+
+[translations."msg.action_unsupported"]
+en = "This server does not support {method_name} yet. Update and restart it to enable this action."
+ru = "Этот сервер пока не поддерживает {method_name}. Обновите и перезапустите его, чтобы включить действие."
+
+[translations."msg.action_workspace_required"]
+en = "Select an available workspace and press Enter before renaming or closing it"
+ru = "Выберите доступное рабочее пространство и нажмите Enter перед переименованием или закрытием"
+
+[translations."msg.agent_agents"]
+en = " agents"
+ru = " агенты"
+
+[translations."msg.announcement_update_ready"]
+en = "update ready"
+ru = "обновление готово"
+
+[translations."msg.announcement_whats_new"]
+en = "what's new in this release"
+ru = "что нового в этой версии"
+
+[translations."msg.arg_not_utf8"]
+en = "argument {index} is not valid UTF-8"
+ru = "аргумент {index} не является допустимым UTF-8"
+
+[translations."msg.cancel_button"]
+en = " esc cancel "
+ru = " esc отмена "
+
+[translations."msg.channel_context"]
+en = "update channel"
+ru = "канал обновления"
+
+[translations."msg.channel_help"]
+en = "herdr channel commands:"
+ru = "команды herdr channel:"
+
+[translations."msg.channel_set"]
+en = "Herdr update channel set to {channel} in {path}."
+ru = "Канал обновления herdr установлен на {channel} в {path}."
+
+[translations."msg.channel_set_desc"]
+en = "choose the update channel"
+ru = "выбрать канал обновления"
+
+[translations."msg.channel_set_install_action"]
+en = "Run `herdr update` to retry."
+ru = "Запустите `herdr update` для повторной попытки."
+
+[translations."msg.channel_set_usage"]
+en = "usage: herdr channel set <stable|preview>"
+ru = "использование: herdr channel set <стабильный|предварительный>"
+
+[translations."msg.channel_show_desc"]
+en = "print the configured update channel"
+ru = "напечатать настроенный канал обновления"
+
+[translations."msg.close_target_changed"]
+en = "Close target changed; try closing it again"
+ru = "Цель закрытия изменилась; попробуйте закрыть ещё раз"
+
+[translations."msg.config_check_desc"]
+en = "validate config.toml and print diagnostics"
+ru = "проверить config.toml и напечатать диагностику"
+
+[translations."msg.config_check_usage"]
+en = "usage: herdr config check"
+ru = "использование: herdr config check"
+
+[translations."msg.config_help"]
+en = "herdr config commands:"
+ru = "команды herdr config:"
+
+[translations."msg.config_invalid_toml"]
+en = "config file at {path} is invalid TOML: {err}. Fix it before changing the {context}."
+ru = "файл конфигурации {path} содержит некорректный TOML: {err}. Исправьте его перед изменением {context}."
+
+[translations."msg.config_issues"]
+en = "config: issues found"
+ru = "конфиг: обнаружены проблемы"
+
+[translations."msg.config_ok"]
+en = "config: ok"
+ru = "конфиг: в порядке"
+
+[translations."msg.config_reset_backup"]
+en = "Created backup: {path}"
+ru = "Создана резервная копия: {path}"
+
+[translations."msg.config_reset_invalid_toml"]
+en = "config file at {path} is invalid TOML: {err}. Fix it manually or move it aside to use defaults."
+ru = "Файл конфигурации {path} содержит некорректный TOML: {err}. Исправьте его вручную или уберите в сторону, чтобы использовать значения по умолчанию."
+
+[translations."msg.config_reset_keys_desc"]
+en = "back up config.toml and remove custom keybindings"
+ru = "сделать резервную копию config.toml и удалить пользовательские привязки клавиш"
+
+[translations."msg.config_reset_keys_usage"]
+en = "usage: herdr config reset-keys"
+ru = "использование: herdr config reset-keys"
+
+[translations."msg.config_reset_no_file"]
+en = "No config file found at {path}. Built-in v2 keybindings already apply."
+ru = "Файл конфигурации не найден: {path}. Уже действуют встроенные привязки v2."
+
+[translations."msg.config_reset_no_keys"]
+en = "No [keys] config found in {path}. Built-in v2 keybindings already apply."
+ru = "В {path} нет секции [keys]. Уже действуют встроенные привязки v2."
+
+[translations."msg.config_reset_not_table"]
+en = "config file at {path} is invalid TOML: top-level config must be a table."
+ru = "Файл конфигурации {path} содержит некорректный TOML: конфигурация верхнего уровня должна быть таблицей."
+
+[translations."msg.config_reset_reload"]
+en = "If a Herdr server is running, run `herdr server reload-config` to apply this now."
+ru = "Если сервер Herdr запущен, выполните `herdr server reload-config`, чтобы применить изменения сейчас."
+
+[translations."msg.config_reset_removed"]
+en = "Removed [keys], [keys.indexed], and [[keys.command]] from {path}."
+ru = "Из {path} удалены [keys], [keys.indexed] и [[keys.command]]."
+
+[translations."msg.config_reset_restart"]
+en = "Built-in v2 keybindings will apply after Herdr restarts or reloads config."
+ru = "Встроенные привязки v2 вступят в силу после перезапуска Herdr или перезагрузки конфигурации."
+
+[translations."msg.config_reset_restore"]
+en = "To restore: cp {backup} {path}"
+ru = "Восстановить: cp {backup} {path}"
+
+[translations."msg.config_reset_unsafe"]
+en = "could not safely remove keybinding config from {path} without rewriting comments; edit the file manually or remove the top-level keys setting."
+ru = "Не удалось безопасно удалить привязки клавиш из {path}, не переписав комментарии; отредактируйте файл вручную или удалите настройку keys верхнего уровня."
+
+[translations."msg.config_reset_would_invalidate"]
+en = "removing keybinding config would make {path} invalid TOML: {err}; leaving config unchanged"
+ru = "Удаление привязок сделает {path} некорректным TOML: {err}; конфигурация оставлена без изменений"
+
+[translations."msg.config_set_desc"]
+en = "set interface language"
+ru = "установить язык интерфейса"
+
+[translations."msg.config_set_language"]
+en = "Herdr language set to {language} in {path}."
+ru = "Язык herdr установлен на {language} в {path}."
+
+[translations."msg.config_set_language_usage"]
+en = "usage: herdr config set language <en|ru|uk|pl|be>"
+ru = "использование: herdr config set language <en|ru|uk|pl|be>"
+
+[translations."msg.config_update_invalid_toml"]
+en = "changing the {context} would make {path} invalid TOML: {err}; leaving config unchanged"
+ru = "изменение {context} сделает {path} некорректным TOML: {err}; конфигурация оставлена без изменений"
+
+[translations."msg.confirm_close_workspace"]
+en = "Close workspace?"
+ru = "Закрыть рабочее пространство?"
+
+[translations."msg.confirm_close_worktree_group"]
+en = "Close worktree group?"
+ru = "Закрыть группу worktree?"
+
+[translations."msg.confirm_workspace_body"]
+en = "Select an available workspace and press Enter before using workspace or pane actions"
+ru = "Выберите доступное рабочее пространство и нажмите Enter перед действиями с пространством или панелью"
+
+[translations."msg.confirm_workspace_first"]
+en = "Confirm workspace first"
+ru = "Сначала выберите рабочее пространство"
+
+[translations."msg.copy_clear_exit_hint"]
+en = " clear  q exit"
+ru = " очистить  q выход"
+
+[translations."msg.copy_copy_hint"]
+en = " copy  "
+ru = " копировать  "
+
+[translations."msg.copy_exit_hint"]
+en = " exit"
+ru = " выход"
+
+[translations."msg.copy_mode_label"]
+en = " COPY "
+ru = " КОПИЯ "
+
+[translations."msg.copy_move_hint"]
+en = " move  "
+ru = " перемещение  "
+
+[translations."msg.copy_repeat_hint"]
+en = " repeat{match_status}  "
+ru = " повторить{match_status}  "
+
+[translations."msg.copy_search_hint"]
+en = " search  "
+ru = " поиск  "
+
+[translations."msg.copy_select"]
+en = "select"
+ru = "выбор"
+
+[translations."msg.copy_selecting"]
+en = "selecting"
+ru = "выделение"
+
+[translations."msg.endpoint_machines"]
+en = " machines"
+ru = " машины"
+
+[translations."msg.endpoint_unavailable"]
+en = "Endpoint unavailable"
+ru = "Эндпоинт недоступен"
+
+[translations."msg.endpoint_unknown"]
+en = "Unknown endpoint"
+ru = "Неизвестный эндпоинт"
+
+[translations."msg.error_prefix"]
+en = "error:"
+ru = "ошибка:"
+
+[translations."msg.integration_available"]
+en = "available"
+ru = "доступно"
+
+[translations."msg.integration_installed"]
+en = "installed"
+ru = "установлено"
+
+[translations."msg.integration_not_found"]
+en = "not found"
+ru = "не найдено"
+
+[translations."msg.integration_update_available"]
+en = "update available"
+ru = "доступно обновление"
+
+[translations."msg.keybinds_edit_hint"]
+en = " edit ←→/home/end · kill ^u/^k · yank ^y · scroll ↑↓ · back esc"
+ru = " редактирование ←→/home/end · удалить ^u/^k · вставить ^y · прокрутка ↑↓ · назад esc"
+
+[translations."msg.keybinds_hint"]
+en = " search / · scroll j/k/↑↓/pgup/pgdn · close esc/enter"
+ru = " поиск / · прокрутка j/k/↑↓/pgup/pgdn · закрыть esc/enter"
+
+[translations."msg.keybinds_title"]
+en = "keybinds"
+ru = "клавиши"
+
+[translations."msg.language_context"]
+en = "language"
+ru = "язык"
+
+[translations."msg.menu_clear_pane_name"]
+en = "Clear pane name"
+ru = "Сбросить имя панели"
+
+[translations."msg.menu_close"]
+en = "Close"
+ru = "Закрыть"
+
+[translations."msg.menu_close_group"]
+en = "Close group"
+ru = "Закрыть группу"
+
+[translations."msg.menu_close_pane"]
+en = "Close pane"
+ru = "Закрыть панель"
+
+[translations."msg.menu_collapse"]
+en = "Collapse"
+ru = "Свернуть"
+
+[translations."msg.menu_delete_worktree"]
+en = "Delete worktree checkout..."
+ru = "Удалить checkout worktree..."
+
+[translations."msg.menu_expand"]
+en = "Expand"
+ru = "Развернуть"
+
+[translations."msg.menu_new_tab"]
+en = "New tab"
+ru = "Новая вкладка"
+
+[translations."msg.menu_new_worktree"]
+en = "New worktree"
+ru = "Новый worktree"
+
+[translations."msg.menu_open_worktree"]
+en = "Open worktree..."
+ru = "Открыть worktree..."
+
+[translations."msg.menu_rename"]
+en = "Rename"
+ru = "Переименовать"
+
+[translations."msg.menu_rename_pane"]
+en = "Rename pane"
+ru = "Переименовать панель"
+
+[translations."msg.menu_right_click_herdr"]
+en = "Use Herdr right-click menu"
+ru = "Использовать меню правого клика Herdr"
+
+[translations."msg.menu_right_click_pane"]
+en = "Send right-clicks to pane"
+ru = "Передавать правый клик в панель"
+
+[translations."msg.menu_split_down"]
+en = "Split down"
+ru = "Разделить вниз"
+
+[translations."msg.menu_split_right"]
+en = "Split right"
+ru = "Разделить вправо"
+
+[translations."msg.menu_swap_pane"]
+en = "Swap with focused pane"
+ru = "Поменять с активной панелью"
+
+[translations."msg.menu_zoom"]
+en = "Zoom"
+ru = "Развернуть на весь экран"
+
+[translations."msg.mobile_all_idle"]
+en = " all idle"
+ru = " все свободны"
+
+[translations."msg.mobile_close"]
+en = "close"
+ru = "закрыть"
+
+[translations."msg.mobile_no_agents"]
+en = " no agents"
+ru = " нет агентов"
+
+[translations."msg.mobile_no_workspace"]
+en = " no workspace"
+ru = " нет рабочего пространства"
+
+[translations."msg.mobile_switch"]
+en = " switch"
+ru = " переключить"
+
+[translations."msg.navigator_hint"]
+en = " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
+ru = " ↑↓/j/k строки · ←→ рабочее пространство · / поиск · a/b/w/i/d фильтр · enter открыть · esc закрыть"
+
+[translations."msg.navigator_no_matching"]
+en = " No matching agents or terminals"
+ru = " Нет подходящих агентов или терминалов"
+
+[translations."msg.navigator_search_hint"]
+en = " search type · move ↑↓/ctrl+n/p · open enter · back esc"
+ru = " поиск ввод · перемещение ↑↓/ctrl+n/p · открыть enter · назад esc"
+
+[translations."msg.nested_disabled"]
+en = "nested herdr is disabled by default."
+ru = "вложенный herdr отключен по умолчанию."
+
+[translations."msg.nested_see_config"]
+en = "see configuration if you want to enable it."
+ru = "см. конфигурацию, если вы хотите включить его."
+
+[translations."msg.notification_agent_done"]
+en = "{agent} done"
+ru = "{agent} готово"
+
+[translations."msg.notification_agent_waiting"]
+en = "{agent} waiting"
+ru = "{agent} ждёт"
+
+[translations."msg.notification_update_ready"]
+en = "update ready"
+ru = "обновление готово"
+
+[translations."msg.onboarding_description_borders"]
+en = "  borders to resize, right-click for context menus."
+ru = "  границы панелей для изменения размера, правый клик для контекстных меню."
+
+[translations."msg.onboarding_description_mouse"]
+en = "  this is a mouse-first terminal."
+ru = "  это терминал, рассчитанный в первую очередь на мышь."
+
+[translations."msg.onboarding_description_sidebar"]
+en = "  click the sidebar to switch workspaces, drag pane"
+ru = "  кликайте по боковой панели, чтобы переключать рабочие пространства, тяните"
+
+[translations."msg.onboarding_help_suffix"]
+en = " shows keybinds and settings"
+ru = " показывает клавиши и настройки"
+
+[translations."msg.onboarding_next"]
+en = "  next: install optional agent integrations for more reliable state"
+ru = "  далее: установите необязательные интеграции агентов для более надёжного состояния"
+
+[translations."msg.onboarding_prefix_suffix"]
+en = " enters prefix mode · "
+ru = " включает режим префикса · "
+
+[translations."msg.onboarding_subtitle"]
+en = "  terminal workspace manager for coding agents"
+ru = "  менеджер терминальных рабочих пространств для кодовых агентов"
+
+[translations."msg.paste_rejected"]
+en = "Paste rejected"
+ru = "Вставка отклонена"
+
+[translations."msg.remote_requires_default_launch"]
+en = "--remote can only be used with the default launch command"
+ru = "--remote можно использовать только с командой запуска по умолчанию"
+
+[translations."msg.run_help"]
+en = "run 'herdr --help' for usage"
+ru = "запустите 'herdr --help' для справки"
+
+[translations."msg.server_no_response"]
+en = "This server did not respond to {method_name}."
+ru = "Сервер не ответил на {method_name}."
+
+[translations."msg.server_timed_out"]
+en = "Server timed out"
+ru = "Сервер не ответил вовремя"
+
+[translations."msg.server_unavailable"]
+en = "Server unavailable"
+ru = "Сервер недоступен"
+
+[translations."msg.session_attach_usage"]
+en = "usage: herdr session attach <name>"
+ru = "использование: herdr session attach <имя>"
+
+[translations."msg.session_col_directory"]
+en = "directory"
+ru = "каталог"
+
+[translations."msg.session_col_name"]
+en = "name"
+ru = "имя"
+
+[translations."msg.session_col_socket"]
+en = "socket"
+ru = "сокет"
+
+[translations."msg.session_col_status"]
+en = "status"
+ru = "статус"
+
+[translations."msg.session_deleted"]
+en = "deleted session {name}"
+ru = "сессия {name} удалена"
+
+[translations."msg.session_help_default_hint"]
+en = "  use 'default' as <name> to target the default session for stop"
+ru = "  укажите 'default' как <name>, чтобы остановить сессию по умолчанию"
+
+[translations."msg.session_help_title"]
+en = "herdr session commands:"
+ru = "команды herdr session:"
+
+[translations."msg.session_stopped"]
+en = "stopped session {name}"
+ru = "сессия {name} остановлена"
+
+[translations."msg.settings_no_integrations"]
+en = " no integration targets available"
+ru = " нет доступных целей интеграции"
+
+[translations."msg.settings_section_indicators"]
+en = "indicators"
+ru = "индикаторы"
+
+[translations."msg.settings_section_integrations"]
+en = "integrations"
+ru = "интеграции"
+
+[translations."msg.settings_section_sound"]
+en = "sound"
+ru = "звук"
+
+[translations."msg.settings_section_theme"]
+en = "theme"
+ru = "тема"
+
+[translations."msg.settings_section_toasts"]
+en = "toasts"
+ru = "уведомления"
+
+[translations."msg.shell_label"]
+en = "shell"
+ru = "оболочка"
+
+[translations."msg.sidebar_menu"]
+en = "menu"
+ru = "меню"
+
+[translations."msg.sidebar_new"]
+en = " new"
+ru = " новое"
+
+[translations."msg.sidebar_spaces"]
+en = " spaces"
+ru = " пространства"
+
+[translations."msg.terminal_help_detach_hint"]
+en = "  detach from direct attach with ctrl+b q; send literal ctrl+b with ctrl+b ctrl+b"
+ru = "  отсоединиться от прямого подключения: ctrl+b q; отправить literal ctrl+b: ctrl+b ctrl+b"
+
+[translations."msg.terminal_help_title"]
+en = "herdr terminal commands:"
+ru = "команды herdr terminal:"
+
+[translations."msg.terminals"]
+en = { one = "{count} terminal", other = "{count} terminals" }
+ru = { one = "{count} терминал", few = "{count} терминала", many = "{count} терминалов" }
+
+[translations."msg.terminal_unknown_option"]
+en = "unknown terminal session {command} option: {option}"
+ru = "неизвестная опция {option} команды terminal {command}"
+
+[translations."msg.title_new_tab"]
+en = "new tab"
+ru = "новая вкладка"
+
+[translations."msg.title_new_workspace"]
+en = "new workspace"
+ru = "новое рабочее пространство"
+
+[translations."msg.title_rename_pane"]
+en = "rename pane"
+ru = "переименовать панель"
+
+[translations."msg.title_rename_tab"]
+en = "rename tab"
+ru = "переименовать вкладку"
+
+[translations."msg.title_rename_workspace"]
+en = "rename workspace"
+ru = "переименовать рабочее пространство"
+
+[translations."msg.unknown_command"]
+en = "unknown command: {arg}"
+ru = "неизвестная команда: {arg}"
+
+[translations."msg.unknown_language"]
+en = "unknown language: {language} (use en, ru, uk, pl or be)"
+ru = "неизвестный язык: {language} (используйте en, ru, uk, pl или be)"
+
+[translations."msg.unknown_option"]
+en = "unknown option: {arg}"
+ru = "неизвестная опция: {arg}"
+
+[translations."msg.update_failed"]
+en = "update failed: {err}"
+ru = "обновление не удалось: {err}"
+
+[translations."msg.update_usage"]
+en = "usage: herdr update [--handoff]"
+ru = "использование: herdr update [--handoff]"
+
+# --- opt ---
+
+[translations."msg.workspace_unavailable"]
+en = "Workspace is no longer available; select a connected workspace"
+ru = "Рабочее пространство больше недоступно; выберите подключённое"
+
+[translations."msg.worktree_branch_label"]
+en = " branch"
+ru = " ветка"
+
+[translations."msg.worktree_branch_required"]
+en = "branch is required"
+ru = "нужна ветка"
+
+[translations."msg.worktree_checkout_label"]
+en = " checkout"
+ru = " каталог"
+
+[translations."msg.worktree_checkouts"]
+en = { one = "{count} checkout", other = "{count} checkouts" }
+ru = { one = "{count} каталог", few = "{count} каталога", many = "{count} каталогов" }
+
+[translations."msg.worktree_checkouts_filtered"]
+en = "{shown}/{total} checkouts"
+ru = "{shown}/{total} каталогов"
+
+[translations."msg.worktree_create_open"]
+en = " ↵ create and open "
+ru = " ↵ создать и открыть "
+
+[translations."msg.worktree_create_title"]
+en = "new worktree"
+ru = "новый worktree"
+
+[translations."msg.worktree_creating"]
+en = " creating…"
+ru = " создание…"
+
+[translations."msg.worktree_delete_anyway"]
+en = " ↵ delete anyway "
+ru = " ↵ удалить всё равно "
+
+[translations."msg.worktree_filter_hint"]
+en = " / filter worktrees"
+ru = " / фильтр worktree"
+
+[translations."msg.worktree_no_matching"]
+en = " no matching worktrees"
+ru = " нет подходящих worktree"
+
+[translations."msg.worktree_none_found"]
+en = "No Git worktrees found for this repo."
+ru = "Для этого репозитория не найдено git worktree."
+
+[translations."msg.worktree_not_managed"]
+en = "This workspace is not a Herdr-managed worktree checkout."
+ru = "Это рабочее пространство не является checkout worktree под управлением Herdr."
+
+[translations."msg.worktree_open_button"]
+en = " ↵ open "
+ru = " ↵ открыть "
+
+[translations."msg.worktree_open_title"]
+en = "open worktree"
+ru = "открыть worktree"
+
+[translations."msg.worktree_opening"]
+en = " opening…"
+ru = " открытие…"
+
+[translations."msg.worktree_remove_body"]
+en = " This removes the checkout folder:"
+ru = " Это удалит каталог:"
+
+[translations."msg.worktree_remove_branch_note"]
+en = " The branch is not deleted. The Herdr workspace will close."
+ru = " Ветка не удаляется. Рабочее пространство Herdr будет закрыто."
+
+[translations."msg.worktree_remove_button"]
+en = " ↵ remove "
+ru = " ↵ удалить "
+
+[translations."msg.worktree_remove_dirty_warning"]
+en = " Dirty or untracked files will be permanently deleted."
+ru = " Грязные или неотслеживаемые файлы будут удалены навсегда."
+
+[translations."msg.worktree_remove_title"]
+en = " delete worktree checkout?"
+ru = " удалить каталог worktree?"
+
+[translations."msg.worktree_removing"]
+en = " removing…"
+ru = " удаление…"
+
+[translations."msg.worktree_repo_parent"]
+en = "New and open worktree actions start from the repo parent workspace."
+ru = "Действия «новый worktree» и «открыть worktree» выполняются из родительского рабочего пространства репозитория."
+
+[translations."opt.default_config"]
+en = "Print default configuration and exit"
+ru = "Распечатать конфигурацию по умолчанию и выйти"
+
+[translations."opt.handoff"]
+en = "Opt into live handoff for update or remote attach"
+ru = "Включить живую передачу для обновления или подключения удалённо"
+
+[translations."opt.help"]
+en = "Show this help"
+ru = "Показать эту справку"
+
+[translations."opt.machine"]
+en = "Run an API command on a saved SSH machine"
+ru = "Выполнить API-команду на сохранённой SSH-машине"
+
+[translations."opt.remote"]
+en = "Attach through SSH to a remote Herdr server"
+ru = "Присоединиться через SSH к удалённому серверу Herdr"
+
+[translations."opt.remote_keybindings"]
+en = "Keybindings for --remote app attach (default: local)"
+ru = "Привязки клавиш для подключения --remote (по умолчанию: локальные)"
+
+[translations."opt.session"]
+en = "Use or create a named persistent session"
+ru = "Использовать или создать именованную постоянную сессию"
+
+[translations."opt.skill"]
+en = "Print the agent skill file and exit"
+ru = "Распечатать файл навыка агента и выйти"
+
+[translations."opt.version"]
+en = "Print version and exit"
+ru = "Распечатать версию и выйти"

@@ -25,6 +25,7 @@ mod detect;
 mod events;
 use ghostty_vt as ghostty;
 mod handoff_runtime;
+mod i18n;
 mod input;
 mod integration;
 mod ipc;
@@ -70,6 +71,10 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Show first-run notification setup on startup.
 # Missing also shows onboarding; set false after you've chosen.
 # onboarding = true
+
+# Interface language for CLI help and status messages. Available: en, ru.
+# The HERDR_LANG environment variable overrides this setting.
+# language = "en"
 
 [theme]
 # Built-in themes: catppuccin, terminal, tokyo-night, dracula, nord,
@@ -470,8 +475,12 @@ fn random_nested_message() -> &'static str {
 
 fn exit_if_nested_disabled(config: &config::Config) {
     if should_block_nested(config) {
-        eprintln!("\x1b[1merror:\x1b[0m nested herdr is disabled by default.");
-        eprintln!("see configuration if you want to enable it.");
+        eprintln!(
+            "\x1b[1m{}\x1b[0m {}",
+            i18n::translate("msg.error_prefix"),
+            i18n::translate("msg.nested_disabled")
+        );
+        eprintln!("{}", i18n::translate("msg.nested_see_config"));
         eprintln!();
         eprintln!("\x1b[2m\"{}\"\x1b[0m", random_nested_message());
         std::process::exit(1);
@@ -485,8 +494,9 @@ where
     args.into_iter()
         .enumerate()
         .map(|(index, arg)| {
-            arg.into_string()
-                .map_err(|_| format!("argument {index} is not valid UTF-8"))
+            arg.into_string().map_err(|_| {
+                i18n::translate("msg.arg_not_utf8").replace("{index}", &index.to_string())
+            })
         })
         .collect()
 }
@@ -509,11 +519,16 @@ fn finish_cli(outcome: io::Result<cli::CommandOutcome>) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
+    // Resolve interface language as early as possible so CLI help/usage and
+    // early error messages are translated. The environment wins over the
+    // persisted config language; Config::load applies it again later.
+    i18n::apply_language(config::language_from_config());
     let raw_args: Vec<String> = match args_as_utf8(std::env::args_os()) {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("error: {err}");
-            eprintln!("run 'herdr --help' for usage");
+            eprintln!("{}", i18n::translate("msg.error_prefix"));
+            eprintln!("{err}");
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     };
@@ -527,16 +542,18 @@ fn main() -> io::Result<()> {
     let args = match session::configure_from_args(&raw_args) {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("error: {err}");
-            eprintln!("run 'herdr --help' for usage");
+            eprintln!("{}", i18n::translate("msg.error_prefix"));
+            eprintln!("{err}");
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     };
     let (args, remote_launch) = match remote::extract_remote_args(&args) {
         Ok(parsed) => parsed,
         Err(err) => {
-            eprintln!("error: {err}");
-            eprintln!("run 'herdr --help' for usage");
+            eprintln!("{}", i18n::translate("msg.error_prefix"));
+            eprintln!("{err}");
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     };
@@ -550,8 +567,9 @@ fn main() -> io::Result<()> {
             )
         })
     {
-        eprintln!("error: --remote can only be used with the default launch command");
-        eprintln!("run 'herdr --help' for usage");
+        eprintln!("{}", i18n::translate("msg.error_prefix"));
+        eprintln!("{}", i18n::translate("msg.remote_requires_default_launch"));
+        eprintln!("{}", i18n::translate("msg.run_help"));
         std::process::exit(2);
     }
 
@@ -586,7 +604,7 @@ fn main() -> io::Result<()> {
             }
             Err(err) => {
                 eprintln!("{err}");
-                eprintln!("usage: herdr update [--handoff]");
+                eprintln!("{}", i18n::translate("msg.update_usage"));
                 std::process::exit(2);
             }
         };
@@ -596,7 +614,10 @@ fn main() -> io::Result<()> {
                 if e.starts_with("self-update is disabled") {
                     eprintln!("{e}");
                 } else {
-                    eprintln!("update failed: {e}");
+                    eprintln!(
+                        "{}",
+                        i18n::translate("msg.update_failed").replace("{err}", &e.to_string())
+                    );
                 }
                 std::process::exit(1);
             }
@@ -605,118 +626,152 @@ fn main() -> io::Result<()> {
 
     if args.iter().any(|a| a == "--help" || a == "-h") {
         platform::begin_cli_output();
-        println!("herdr — terminal workspace manager for AI coding agents");
+        println!(
+            "{} — {}",
+            i18n::translate("app.name"),
+            i18n::translate("app.tagline")
+        );
         println!();
-        println!("Usage: herdr [options]");
-        println!("       herdr --session <name> [options]");
-        println!("       herdr --machine <label-or-id> <command>");
-        println!("       herdr --remote <ssh-target> [--session <name>]");
-        println!("       herdr session attach <name>");
-        println!("       herdr completion zsh");
-        println!("       herdr update [--handoff]");
-        println!("       herdr channel set <stable|preview>");
-        println!("       herdr machine <subcommand> ...");
-        println!("       herdr server stop");
-        println!("       herdr server reload-config");
-        println!("       herdr api <subcommand> ...");
-        println!("       herdr completion <shell>");
-        println!("       herdr config <subcommand> ...");
-        println!("       herdr channel <subcommand> ...");
-        println!("       herdr workspace <subcommand> ...");
-        println!("       herdr worktree <subcommand> ...");
-        println!("       herdr tab <subcommand> ...");
-        println!("       herdr notification <subcommand> ...");
-        println!("       herdr agent <subcommand> ...");
-        println!("       herdr pane <subcommand> ...");
-        println!("       herdr session <subcommand> ...");
-        println!("       herdr integration <subcommand> ...");
+        println!("{}", i18n::translate("cli.usage.title"));
+        println!("{}", i18n::translate("cli.usage.herdr"));
+        println!("{}", i18n::translate("cli.usage.session"));
+        println!("{}", i18n::translate("cli.usage.machine"));
+        println!("{}", i18n::translate("cli.usage.remote"));
+        println!("{}", i18n::translate("cli.usage.session_attach"));
+        println!("{}", i18n::translate("cli.usage.completion_zsh"));
+        println!("{}", i18n::translate("cli.usage.update"));
+        println!("{}", i18n::translate("cli.usage.channel"));
+        println!("{}", i18n::translate("cli.usage.machine_cmd"));
+        println!("{}", i18n::translate("cli.usage.server_stop"));
+        println!("{}", i18n::translate("cli.usage.server_reload"));
+        println!("{}", i18n::translate("cli.usage.api"));
+        println!("{}", i18n::translate("cli.usage.completion"));
+        println!("{}", i18n::translate("cli.usage.config"));
+        println!("{}", i18n::translate("cli.usage.channel_sub"));
+        println!("{}", i18n::translate("cli.usage.workspace"));
+        println!("{}", i18n::translate("cli.usage.worktree"));
+        println!("{}", i18n::translate("cli.usage.tab"));
+        println!("{}", i18n::translate("cli.usage.notification"));
+        println!("{}", i18n::translate("cli.usage.agent"));
+        println!("{}", i18n::translate("cli.usage.pane"));
+        println!("{}", i18n::translate("cli.usage.session_cmd"));
+        println!("{}", i18n::translate("cli.usage.integration"));
         println!();
-        println!("Common commands:");
+        println!("{}", i18n::translate("cli.common.title"));
         for (command, description) in [
-            ("herdr", "Launch or attach to the persistent session"),
+            ("herdr", i18n::translate("cmd.herdr")),
             (
                 "herdr status [server|client]",
-                "Show local client and running server status",
+                i18n::translate("cmd.status"),
             ),
-            ("herdr update", "Download and install the latest version"),
-            ("herdr completion zsh", "Generate shell completions for zsh"),
+            ("herdr update", i18n::translate("cmd.update")),
             (
-                "herdr server stop",
-                "Stop the running server via the API socket",
+                "herdr completion zsh",
+                i18n::translate("cmd.completion_zsh"),
             ),
+            ("herdr server stop", i18n::translate("cmd.server_stop")),
             (
                 "herdr channel set <stable|preview>",
-                "Choose the stable or preview update channel",
+                i18n::translate("cmd.channel_set"),
             ),
             (
                 "herdr server reload-config",
-                "Reload config.toml in the running server",
+                i18n::translate("cmd.server_reload"),
             ),
             (
                 "herdr config reset-keys",
-                "Back up config.toml and remove custom keybindings",
+                i18n::translate("cmd.config_reset_keys"),
             ),
-            (
-                "herdr channel <subcommand>",
-                "Manage the stable or preview update channel",
-            ),
-            ("herdr machine <subcommand>", "Manage saved SSH machines"),
-            (
-                "herdr api <subcommand>",
-                "Inspect socket API metadata and live runtime state",
-            ),
+            ("herdr channel <subcommand>", i18n::translate("cmd.channel")),
+            ("herdr machine <subcommand>", i18n::translate("cmd.machine")),
+            ("herdr api <subcommand>", i18n::translate("cmd.api")),
             (
                 "herdr workspace <subcommand>",
-                "Workspace helpers over the socket API",
+                i18n::translate("cmd.workspace"),
             ),
             (
                 "herdr worktree <subcommand>",
-                "Git worktree helpers over the socket API",
+                i18n::translate("cmd.worktree"),
             ),
-            ("herdr tab <subcommand>", "Tab helpers over the socket API"),
+            ("herdr tab <subcommand>", i18n::translate("cmd.tab")),
             (
                 "herdr notification <subcommand>",
-                "Notification helpers over the socket API",
+                i18n::translate("cmd.notification"),
             ),
-            (
-                "herdr agent <subcommand>",
-                "Agent/terminal helpers over the socket API",
-            ),
-            (
-                "herdr pane <subcommand>",
-                "Pane control helpers over the socket API",
-            ),
-            (
-                "herdr session <subcommand>",
-                "Manage named persistent sessions",
-            ),
+            ("herdr agent <subcommand>", i18n::translate("cmd.agent")),
+            ("herdr pane <subcommand>", i18n::translate("cmd.pane")),
+            ("herdr session <subcommand>", i18n::translate("cmd.session")),
             (
                 "herdr integration <subcommand>",
-                "Manage built-in agent integrations",
+                i18n::translate("cmd.integration"),
             ),
         ] {
             println!("  {command:<32} {description}");
         }
         println!();
-        println!("Advanced commands:");
-        println!("  {:<32} Run as headless server", "herdr server");
+        println!("{}", i18n::translate("cli.advanced.title"));
+        println!("  {:<32} {}", "herdr server", i18n::translate("cmd.server"));
         println!();
-        println!("Options:");
-        println!("  --session <name>    Use or create a named persistent session");
-        println!("  --machine <label-or-id>  Run an API command on a saved SSH machine");
-        println!("  --remote <target>   Attach through SSH to a remote Herdr server");
-        println!("  --remote-keybindings <local|server>");
-        println!("                      Keybindings for --remote app attach (default: local)");
-        println!("  --handoff           Opt into live handoff for update or remote attach");
-        println!("  --default-config    Print default configuration and exit");
-        println!("  --skill             Print the agent skill file and exit");
-        println!("  --version, -V       Print version and exit");
-        println!("  --help, -h          Show this help");
+        println!("{}", i18n::translate("cli.options.title"));
+        println!(
+            "  {:<22} {}",
+            "--session <name>",
+            i18n::translate("opt.session")
+        );
+        println!(
+            "  {:<22} {}",
+            "--machine <label-or-id>",
+            i18n::translate("opt.machine")
+        );
+        println!(
+            "  {:<22} {}",
+            "--remote <target>",
+            i18n::translate("opt.remote")
+        );
+        println!(
+            "  {:<22} {}",
+            "--remote-keybindings <local|server>",
+            i18n::translate("opt.remote_keybindings")
+        );
+        println!("  {:<22} {}", "--handoff", i18n::translate("opt.handoff"));
+        println!(
+            "  {:<22} {}",
+            "--default-config",
+            i18n::translate("opt.default_config")
+        );
+        println!("  {:<22} {}", "--skill", i18n::translate("opt.skill"));
+        println!(
+            "  {:<22} {}",
+            "--version, -V",
+            i18n::translate("opt.version")
+        );
+        println!("  {:<22} {}", "--help, -h", i18n::translate("opt.help"));
         println!();
-        println!("Config: {}", config::config_path().display());
-        println!("Logs:   {}", logging::help_log_paths_summary());
-        println!("Env:    HERDR_CONFIG_PATH overrides config file path");
-        println!("Home:   https://herdr.dev");
+        println!(
+            "{} {}",
+            i18n::translate("cli.config_path"),
+            config::config_path().display()
+        );
+        println!(
+            "{}   {}",
+            i18n::translate("cli.logs"),
+            logging::help_log_paths_summary()
+        );
+        println!(
+            "{}   {}",
+            i18n::translate("cli.env"),
+            i18n::translate("env.herdr_config_path")
+        );
+        println!(
+            "{}   {}",
+            i18n::translate("cli.home"),
+            i18n::translate("home.url")
+        );
+        println!(
+            "{}   {}",
+            i18n::translate("cli.skill"),
+            i18n::translate("cli.skill_desc")
+        );
         println!();
         println!("{}", cli::AGENT_HELP_FOOTER);
         return Ok(());
@@ -724,7 +779,11 @@ fn main() -> io::Result<()> {
 
     if args.iter().any(|a| a == "--version" || a == "-V") {
         platform::begin_cli_output();
-        println!("herdr {}", crate::build_info::version());
+        println!(
+            "{} {}",
+            i18n::translate("app.name"),
+            crate::build_info::version()
+        );
         return Ok(());
     }
 
@@ -756,8 +815,12 @@ fn main() -> io::Result<()> {
     for arg in &args[1..] {
         let arg_name = arg.split_once('=').map(|(name, _)| name).unwrap_or(arg);
         if arg.starts_with('-') && !known_flags.contains(&arg_name) {
-            eprintln!("unknown option: {arg}");
-            eprintln!("run 'herdr --help' for usage");
+            eprintln!(
+                "{} {}",
+                i18n::translate("msg.error_prefix"),
+                i18n::translate("msg.unknown_option").replace("{arg}", arg)
+            );
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
         if !arg.starts_with('-')
@@ -778,8 +841,12 @@ fn main() -> io::Result<()> {
             ]
             .contains(&arg.as_str())
         {
-            eprintln!("unknown command: {arg}");
-            eprintln!("run 'herdr --help' for usage");
+            eprintln!(
+                "{} {}",
+                i18n::translate("msg.error_prefix"),
+                i18n::translate("msg.unknown_command").replace("{arg}", arg)
+            );
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     }
@@ -787,7 +854,7 @@ fn main() -> io::Result<()> {
     if let Some(remote_launch) = remote_launch {
         let remote_target = remote_launch.target.clone();
         if let Err(err) = remote::run_remote(remote_launch) {
-            eprintln!("error: {err}");
+            eprintln!("{} {err}", i18n::translate("msg.error_prefix"));
             remote::print_remote_error_hint(&err, &remote_target);
             std::process::exit(1);
         }
@@ -795,12 +862,13 @@ fn main() -> io::Result<()> {
     }
 
     let loaded_config = config::Config::load();
+    i18n::apply_language(loaded_config.config.language);
     exit_if_nested_disabled(&loaded_config.config);
 
     let saved_federation =
         client::endpoint::EndpointCatalog::load().is_ok_and(|catalog| catalog.has_enabled_ssh());
     if let Err(err) = server::autodetect::auto_detect_launch(saved_federation) {
-        eprintln!("herdr: {err}");
+        eprintln!("{}: {err}", i18n::translate("app.name"));
         std::process::exit(1);
     }
     Ok(())
