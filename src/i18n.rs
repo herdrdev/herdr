@@ -8,11 +8,13 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::sync::Mutex;
 
 /// Supported languages.
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Lang {
     #[default]
     En = 0,
@@ -23,6 +25,17 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// Short code used for file names and config values.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::Ru => "ru",
+            Lang::Uk => "uk",
+            Lang::Pl => "pl",
+            Lang::Be => "be",
+        }
+    }
+
     /// Resolve the language from the `HERDR_LANG` environment variable.
     pub fn from_env() -> Self {
         match std::env::var("HERDR_LANG").as_deref() {
@@ -61,8 +74,74 @@ pub fn set_lang(lang: Lang) {
 pub fn current_lang() -> Lang {
     CURRENT_LANG.with(|cell| cell.get())
 }
+// === File-based override loading ===
+//
+// Overrides are loaded lazily from `~/.config/herdr/i18n/<lang>.toml`.
+// Format:
+//   [translations]
+//   "cli.usage.title" = "Использование:"
+//
+// Each value is leaked to &'static str so t() keeps returning &'static str
+// (zero-allocation after first load, backward-compatible).
+
+static OVERRIDES: LazyLock<Mutex<HashMap<Lang, HashMap<&'static str, &'static str>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn load_overrides(lang: Lang) -> HashMap<&'static str, &'static str> {
+    let mut result = HashMap::new();
+    let path = override_path(lang);
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(_) => return result,
+    };
+    let parsed: toml::Value = match content.parse() {
+        Ok(v) => v,
+        Err(_) => return result,
+    };
+    let translations = match parsed.get("translations") {
+        Some(toml::Value::Table(t)) => t,
+        _ => return result,
+    };
+    for (k, v) in translations {
+        if let toml::Value::String(val) = v {
+            let key: &'static str = Box::leak(k.clone().into_boxed_str());
+            let value: &'static str = Box::leak(val.clone().into_boxed_str());
+            result.insert(key, value);
+        }
+    }
+    result
+}
+
+fn config_dir_fallback() -> Option<PathBuf> {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg));
+        }
+    }
+    std::env::var("HOME")
+        .ok()
+        .map(|h| PathBuf::from(h).join(".config"))
+}
+
+fn override_path(lang: Lang) -> PathBuf {
+    let base = config_dir_fallback()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("herdr")
+        .join("i18n");
+    base.join(format!("{}.toml", lang.code()))
+}
+
 pub fn t(key: &'static str) -> &'static str {
     let lang = current_lang();
+    // 1. Check file overrides first.
+    {
+        let mut overrides = OVERRIDES.lock().unwrap();
+        let table = overrides.entry(lang).or_insert_with(|| load_overrides(lang));
+        if let Some(val) = table.get(key) {
+            return val;
+        }
+    }
+    // 2. Embedded table for the target language.
     let table: Option<&HashMap<&'static str, &'static str>> = match lang {
         Lang::Ru => Some(&*RU_TABLE),
         Lang::Uk => Some(&*UK_TABLE),
@@ -75,8 +154,153 @@ pub fn t(key: &'static str) -> &'static str {
             return value;
         }
     }
+    // 3. Fallback to English.
     let en = &*EN_TABLE;
     en.get(key).copied().unwrap_or(key)
+}
+
+// === OOP Design Patterns ===
+
+/// Strategy trait: any source of translations.
+pub trait TranslationSource: Send + Sync {
+    fn get(&self, key: &'static str) -> Option<&'static str>;
+    fn lang(&self) -> Lang;
+}
+
+/// Embedded source (zero-allocation, compile-time tables).
+pub struct EmbeddedSource {
+    lang: Lang,
+}
+
+impl TranslationSource for EmbeddedSource {
+    fn get(&self, key: &'static str) -> Option<&'static str> {
+        let table = match self.lang {
+            Lang::En => &*EN_TABLE,
+            Lang::Ru => &*RU_TABLE,
+            Lang::Uk => &*UK_TABLE,
+            Lang::Pl => &*PL_TABLE,
+            Lang::Be => &*BE_TABLE,
+        };
+        table.get(key).copied()
+    }
+    fn lang(&self) -> Lang {
+        self.lang
+    }
+}
+
+/// File-based override source (leaked strings).
+pub struct FileSource {
+    overrides: HashMap<&'static str, &'static str>,
+    lang: Lang,
+}
+
+impl TranslationSource for FileSource {
+    fn get(&self, key: &'static str) -> Option<&'static str> {
+        self.overrides.get(key).copied()
+    }
+    fn lang(&self) -> Lang {
+        self.lang
+    }
+}
+
+impl FileSource {
+    pub fn load(path: &Path, lang: Lang) -> Option<Self> {
+        let content = std::fs::read_to_string(path).ok()?;
+        let parsed: toml::Value = content.parse().ok()?;
+        let translations = parsed.get("translations")?.as_table()?;
+        let mut overrides = HashMap::new();
+        for (k, v) in translations {
+            if let Some(val) = v.as_str() {
+                let key: &'static str = Box::leak(k.clone().into_boxed_str());
+                let value: &'static str = Box::leak(val.to_string().into_boxed_str());
+                overrides.insert(key, value);
+            }
+        }
+        Some(Self { overrides, lang })
+    }
+}
+
+/// Composite: merged embedded + file overrides.
+pub struct MergedSource {
+    embedded: EmbeddedSource,
+    file: Option<FileSource>,
+}
+
+impl TranslationSource for MergedSource {
+    fn get(&self, key: &'static str) -> Option<&'static str> {
+        self.file
+            .as_ref()
+            .and_then(|f| f.get(key))
+            .or_else(|| self.embedded.get(key))
+    }
+    fn lang(&self) -> Lang {
+        self.embedded.lang()
+    }
+}
+
+/// DI-friendly linguist module.
+pub struct Linguist {
+    source: Box<dyn TranslationSource>,
+}
+
+impl Linguist {
+    pub fn new(source: Box<dyn TranslationSource>) -> Self {
+        Self { source }
+    }
+    pub fn get(&self, key: &'static str) -> &'static str {
+        self.source.get(key).unwrap_or(key)
+    }
+    pub fn lang(&self) -> Lang {
+        self.source.lang()
+    }
+}
+
+/// Builder for constructing a Linguist.
+pub struct LinguistBuilder {
+    lang: Lang,
+    file_path: Option<PathBuf>,
+}
+
+impl LinguistBuilder {
+    pub fn new(lang: Lang) -> Self {
+        Self {
+            lang,
+            file_path: None,
+        }
+    }
+    pub fn with_file_override(mut self, path: PathBuf) -> Self {
+        self.file_path = Some(path);
+        self
+    }
+    pub fn build(self) -> Linguist {
+        let embedded = EmbeddedSource { lang: self.lang };
+        let file = self
+            .file_path
+            .as_ref()
+            .and_then(|p| FileSource::load(p, self.lang));
+        let merged = MergedSource { embedded, file };
+        Linguist::new(Box::new(merged))
+    }
+}
+
+/// Factory for creating linguists.
+pub struct LanguageFactory;
+
+impl LanguageFactory {
+    pub fn create(lang: Lang) -> Linguist {
+        let file_path = Self::default_override_path(lang);
+        LinguistBuilder::new(lang)
+            .with_file_override(file_path)
+            .build()
+    }
+
+    pub fn default_override_path(lang: Lang) -> PathBuf {
+        let base = config_dir_fallback()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("herdr")
+            .join("i18n");
+        base.join(format!("{}.toml", lang.code()))
+    }
 }
 
 static EN_TABLE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
