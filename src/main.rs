@@ -477,10 +477,10 @@ fn exit_if_nested_disabled(config: &config::Config) {
     if should_block_nested(config) {
         eprintln!(
             "\x1b[1m{}\x1b[0m {}",
-            i18n::t("msg.error_prefix"),
-            i18n::t("msg.nested_disabled")
+            i18n::translate("msg.error_prefix"),
+            i18n::translate("msg.nested_disabled")
         );
-        eprintln!("{}", i18n::t("msg.nested_see_config"));
+        eprintln!("{}", i18n::translate("msg.nested_see_config"));
         eprintln!();
         eprintln!("\x1b[2m\"{}\"\x1b[0m", random_nested_message());
         std::process::exit(1);
@@ -521,7 +521,7 @@ fn main() -> io::Result<()> {
     // Resolve interface language as early as possible so CLI help/usage and
     // early error messages are translated. HERDR_LANG overrides for tests and
     // ad-hoc sessions; the persisted config language is applied after load.
-    i18n::set_lang(i18n::Lang::from_env());
+    i18n::set_lang(i18n::Language::from_env());
     // Apply the persisted language before CLI subcommands and --help run:
     // Config::load happens later in main, but help/status messages need the
     // user's language already. HERDR_LANG wins over config.toml.
@@ -531,9 +531,9 @@ fn main() -> io::Result<()> {
     let raw_args: Vec<String> = match args_as_utf8(std::env::args_os()) {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("{}", i18n::t("msg.error_prefix"));
+            eprintln!("{}", i18n::translate("msg.error_prefix"));
             eprintln!("{err}");
-            eprintln!("{}", i18n::t("msg.run_help"));
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     };
@@ -547,18 +547,18 @@ fn main() -> io::Result<()> {
     let args = match session::configure_from_args(&raw_args) {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("{}", i18n::t("msg.error_prefix"));
+            eprintln!("{}", i18n::translate("msg.error_prefix"));
             eprintln!("{err}");
-            eprintln!("{}", i18n::t("msg.run_help"));
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     };
     let (args, remote_launch) = match remote::extract_remote_args(&args) {
         Ok(parsed) => parsed,
         Err(err) => {
-            eprintln!("{}", i18n::t("msg.error_prefix"));
+            eprintln!("{}", i18n::translate("msg.error_prefix"));
             eprintln!("{err}");
-            eprintln!("{}", i18n::t("msg.run_help"));
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     };
@@ -572,9 +572,9 @@ fn main() -> io::Result<()> {
             )
         })
     {
-        eprintln!("{}", i18n::t("msg.error_prefix"));
+        eprintln!("{}", i18n::translate("msg.error_prefix"));
         eprintln!("--remote can only be used with the default launch command");
-        eprintln!("{}", i18n::t("msg.run_help"));
+        eprintln!("{}", i18n::translate("msg.run_help"));
         std::process::exit(2);
     }
 
@@ -628,107 +628,107 @@ fn main() -> io::Result<()> {
 
     if args.iter().any(|a| a == "--help" || a == "-h") {
         platform::begin_cli_output();
-        println!("{} — {}", i18n::t("app.name"), i18n::t("app.tagline"));
+        println!("{} — {}", i18n::translate("app.name"), i18n::translate("app.tagline"));
         println!();
-        println!("{}", i18n::t("cli.usage.title"));
-        println!("{}", i18n::t("cli.usage.herdr"));
-        println!("{}", i18n::t("cli.usage.session"));
-        println!("{}", i18n::t("cli.usage.machine"));
-        println!("{}", i18n::t("cli.usage.remote"));
-        println!("{}", i18n::t("cli.usage.session_attach"));
-        println!("{}", i18n::t("cli.usage.completion_zsh"));
-        println!("{}", i18n::t("cli.usage.update"));
-        println!("{}", i18n::t("cli.usage.channel"));
-        println!("{}", i18n::t("cli.usage.machine_cmd"));
-        println!("{}", i18n::t("cli.usage.server_stop"));
-        println!("{}", i18n::t("cli.usage.server_reload"));
-        println!("{}", i18n::t("cli.usage.api"));
-        println!("{}", i18n::t("cli.usage.completion"));
-        println!("{}", i18n::t("cli.usage.config"));
-        println!("{}", i18n::t("cli.usage.channel_sub"));
-        println!("{}", i18n::t("cli.usage.workspace"));
-        println!("{}", i18n::t("cli.usage.worktree"));
-        println!("{}", i18n::t("cli.usage.tab"));
-        println!("{}", i18n::t("cli.usage.notification"));
-        println!("{}", i18n::t("cli.usage.agent"));
-        println!("{}", i18n::t("cli.usage.pane"));
-        println!("{}", i18n::t("cli.usage.session_cmd"));
-        println!("{}", i18n::t("cli.usage.integration"));
+        println!("{}", i18n::translate("cli.usage.title"));
+        println!("{}", i18n::translate("cli.usage.herdr"));
+        println!("{}", i18n::translate("cli.usage.session"));
+        println!("{}", i18n::translate("cli.usage.machine"));
+        println!("{}", i18n::translate("cli.usage.remote"));
+        println!("{}", i18n::translate("cli.usage.session_attach"));
+        println!("{}", i18n::translate("cli.usage.completion_zsh"));
+        println!("{}", i18n::translate("cli.usage.update"));
+        println!("{}", i18n::translate("cli.usage.channel"));
+        println!("{}", i18n::translate("cli.usage.machine_cmd"));
+        println!("{}", i18n::translate("cli.usage.server_stop"));
+        println!("{}", i18n::translate("cli.usage.server_reload"));
+        println!("{}", i18n::translate("cli.usage.api"));
+        println!("{}", i18n::translate("cli.usage.completion"));
+        println!("{}", i18n::translate("cli.usage.config"));
+        println!("{}", i18n::translate("cli.usage.channel_sub"));
+        println!("{}", i18n::translate("cli.usage.workspace"));
+        println!("{}", i18n::translate("cli.usage.worktree"));
+        println!("{}", i18n::translate("cli.usage.tab"));
+        println!("{}", i18n::translate("cli.usage.notification"));
+        println!("{}", i18n::translate("cli.usage.agent"));
+        println!("{}", i18n::translate("cli.usage.pane"));
+        println!("{}", i18n::translate("cli.usage.session_cmd"));
+        println!("{}", i18n::translate("cli.usage.integration"));
         println!();
-        println!("{}", i18n::t("cli.common.title"));
+        println!("{}", i18n::translate("cli.common.title"));
         for (command, description) in [
-            ("herdr", i18n::t("cmd.herdr")),
-            ("herdr status [server|client]", i18n::t("cmd.status")),
-            ("herdr update", i18n::t("cmd.update")),
-            ("herdr completion zsh", i18n::t("cmd.completion_zsh")),
-            ("herdr server stop", i18n::t("cmd.server_stop")),
+            ("herdr", i18n::translate("cmd.herdr")),
+            ("herdr status [server|client]", i18n::translate("cmd.status")),
+            ("herdr update", i18n::translate("cmd.update")),
+            ("herdr completion zsh", i18n::translate("cmd.completion_zsh")),
+            ("herdr server stop", i18n::translate("cmd.server_stop")),
             (
                 "herdr channel set <stable|preview>",
-                i18n::t("cmd.channel_set"),
+                i18n::translate("cmd.channel_set"),
             ),
-            ("herdr server reload-config", i18n::t("cmd.server_reload")),
-            ("herdr config reset-keys", i18n::t("cmd.config_reset_keys")),
-            ("herdr channel <subcommand>", i18n::t("cmd.channel")),
-            ("herdr machine <subcommand>", i18n::t("cmd.machine")),
-            ("herdr api <subcommand>", i18n::t("cmd.api")),
-            ("herdr workspace <subcommand>", i18n::t("cmd.workspace")),
-            ("herdr worktree <subcommand>", i18n::t("cmd.worktree")),
-            ("herdr tab <subcommand>", i18n::t("cmd.tab")),
+            ("herdr server reload-config", i18n::translate("cmd.server_reload")),
+            ("herdr config reset-keys", i18n::translate("cmd.config_reset_keys")),
+            ("herdr channel <subcommand>", i18n::translate("cmd.channel")),
+            ("herdr machine <subcommand>", i18n::translate("cmd.machine")),
+            ("herdr api <subcommand>", i18n::translate("cmd.api")),
+            ("herdr workspace <subcommand>", i18n::translate("cmd.workspace")),
+            ("herdr worktree <subcommand>", i18n::translate("cmd.worktree")),
+            ("herdr tab <subcommand>", i18n::translate("cmd.tab")),
             (
                 "herdr notification <subcommand>",
-                i18n::t("cmd.notification"),
+                i18n::translate("cmd.notification"),
             ),
-            ("herdr agent <subcommand>", i18n::t("cmd.agent")),
-            ("herdr pane <subcommand>", i18n::t("cmd.pane")),
-            ("herdr session <subcommand>", i18n::t("cmd.session")),
-            ("herdr integration <subcommand>", i18n::t("cmd.integration")),
+            ("herdr agent <subcommand>", i18n::translate("cmd.agent")),
+            ("herdr pane <subcommand>", i18n::translate("cmd.pane")),
+            ("herdr session <subcommand>", i18n::translate("cmd.session")),
+            ("herdr integration <subcommand>", i18n::translate("cmd.integration")),
         ] {
             println!("  {command:<32} {description}");
         }
         println!();
-        println!("{}", i18n::t("cli.advanced.title"));
-        println!("  {:<32} {}", "herdr server", i18n::t("cmd.server"));
+        println!("{}", i18n::translate("cli.advanced.title"));
+        println!("  {:<32} {}", "herdr server", i18n::translate("cmd.server"));
         println!();
-        println!("{}", i18n::t("cli.options.title"));
-        println!("  {:<22} {}", "--session <name>", i18n::t("opt.session"));
+        println!("{}", i18n::translate("cli.options.title"));
+        println!("  {:<22} {}", "--session <name>", i18n::translate("opt.session"));
         println!(
             "  {:<22} {}",
             "--machine <label-or-id>",
-            i18n::t("opt.machine")
+            i18n::translate("opt.machine")
         );
-        println!("  {:<22} {}", "--remote <target>", i18n::t("opt.remote"));
+        println!("  {:<22} {}", "--remote <target>", i18n::translate("opt.remote"));
         println!(
             "  {:<22} {}",
             "--remote-keybindings <local|server>",
-            i18n::t("opt.remote_keybindings")
+            i18n::translate("opt.remote_keybindings")
         );
-        println!("  {:<22} {}", "--handoff", i18n::t("opt.handoff"));
+        println!("  {:<22} {}", "--handoff", i18n::translate("opt.handoff"));
         println!(
             "  {:<22} {}",
             "--default-config",
-            i18n::t("opt.default_config")
+            i18n::translate("opt.default_config")
         );
-        println!("  {:<22} {}", "--skill", i18n::t("opt.skill"));
-        println!("  {:<22} {}", "--version, -V", i18n::t("opt.version"));
-        println!("  {:<22} {}", "--help, -h", i18n::t("opt.help"));
+        println!("  {:<22} {}", "--skill", i18n::translate("opt.skill"));
+        println!("  {:<22} {}", "--version, -V", i18n::translate("opt.version"));
+        println!("  {:<22} {}", "--help, -h", i18n::translate("opt.help"));
         println!();
         println!(
             "{} {}",
-            i18n::t("cli.config_path"),
+            i18n::translate("cli.config_path"),
             config::config_path().display()
         );
         println!(
             "{}   {}",
-            i18n::t("cli.logs"),
+            i18n::translate("cli.logs"),
             logging::help_log_paths_summary()
         );
         println!(
             "{}   {}",
-            i18n::t("cli.env"),
-            i18n::t("env.herdr_config_path")
+            i18n::translate("cli.env"),
+            i18n::translate("env.herdr_config_path")
         );
-        println!("{}   {}", i18n::t("cli.home"), i18n::t("home.url"));
-        println!("{}   {}", i18n::t("cli.skill"), i18n::t("cli.skill_desc"));
+        println!("{}   {}", i18n::translate("cli.home"), i18n::translate("home.url"));
+        println!("{}   {}", i18n::translate("cli.skill"), i18n::translate("cli.skill_desc"));
         println!();
         println!("{}", cli::AGENT_HELP_FOOTER);
         return Ok(());
@@ -736,7 +736,7 @@ fn main() -> io::Result<()> {
 
     if args.iter().any(|a| a == "--version" || a == "-V") {
         platform::begin_cli_output();
-        println!("{} {}", i18n::t("app.name"), crate::build_info::version());
+        println!("{} {}", i18n::translate("app.name"), crate::build_info::version());
         return Ok(());
     }
 
@@ -770,10 +770,10 @@ fn main() -> io::Result<()> {
         if arg.starts_with('-') && !known_flags.contains(&arg_name) {
             eprintln!(
                 "{} {}",
-                i18n::t("msg.error_prefix"),
-                i18n::t("msg.unknown_option").replace("{arg}", arg)
+                i18n::translate("msg.error_prefix"),
+                i18n::translate("msg.unknown_option").replace("{arg}", arg)
             );
-            eprintln!("{}", i18n::t("msg.run_help"));
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
         if !arg.starts_with('-')
@@ -796,10 +796,10 @@ fn main() -> io::Result<()> {
         {
             eprintln!(
                 "{} {}",
-                i18n::t("msg.error_prefix"),
-                i18n::t("msg.unknown_command").replace("{arg}", arg)
+                i18n::translate("msg.error_prefix"),
+                i18n::translate("msg.unknown_command").replace("{arg}", arg)
             );
-            eprintln!("{}", i18n::t("msg.run_help"));
+            eprintln!("{}", i18n::translate("msg.run_help"));
             std::process::exit(2);
         }
     }
