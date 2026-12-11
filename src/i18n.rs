@@ -1,10 +1,11 @@
-//! Minimal i18n infrastructure for Herdr (phase 1: CLI + key strings).
+//! i18n infrastructure for Herdr (phase 1: CLI + key strings).
 //!
-//! No external dependencies: translation tables are embedded `HashMap`s built
-//! once at first use via `LazyLock`. Russian falls back to English for missing
-//! keys, and English falls back to the key itself. The active language is
-//! chosen from the `HERDR_LANG` environment variable or set explicitly via
-//! [`set_language`] (called early in `main` from config).
+//! Translation tables are embedded `HashMap`s built once at first use via
+//! `LazyLock`, and can be overridden per language by TOML files under `i18n/`
+//! next to `config.toml`. Languages fall back to English for missing keys, and
+//! English falls back to the key itself. The active language is resolved from
+//! the environment (`HERDR_LANG`, then `LC_ALL`, `LC_MESSAGES`, `LANG`) or from
+//! the persisted config via [`apply_language`].
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -13,18 +14,33 @@ use std::sync::LazyLock;
 use std::sync::Mutex;
 
 /// Supported languages.
-#[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Deserialize, serde::Serialize)]
 pub enum Language {
     #[default]
-    English = 0,
-    Russian = 1,
-    Ukrainian = 2,
-    Polish = 3,
-    Belarusian = 4,
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "ru")]
+    Russian,
+    #[serde(rename = "uk")]
+    Ukrainian,
+    #[serde(rename = "pl")]
+    Polish,
+    #[serde(rename = "be")]
+    Belarusian,
 }
 
 impl Language {
+    /// Every supported language, in display order (used by tests that guard
+    /// translation coverage of each language).
+    #[cfg(test)]
+    pub const ALL: [Language; 5] = [
+        Language::English,
+        Language::Russian,
+        Language::Ukrainian,
+        Language::Polish,
+        Language::Belarusian,
+    ];
+
     /// Short code used for file names and config values.
     pub fn code(&self) -> &'static str {
         match self {
@@ -36,127 +52,67 @@ impl Language {
         }
     }
 
-    /// Resolve the language from the `HERDR_LANG` environment variable.
-    pub fn from_env() -> Self {
-        match std::env::var("HERDR_LANG").as_deref() {
-            Ok("ru") | Ok("RU") | Ok("Ru") => Language::Russian,
-            Ok("uk") | Ok("UK") | Ok("Uk") => Language::Ukrainian,
-            Ok("pl") | Ok("PL") | Ok("Pl") => Language::Polish,
-            Ok("be") | Ok("BE") | Ok("Be") => Language::Belarusian,
-            _ => Language::English,
+    /// Parse a language tag such as `ru`, `RU`, `ru_RU.UTF-8` or `be-BY`.
+    pub fn from_code(code: &str) -> Option<Self> {
+        let primary = code.split(['_', '-', '.']).next()?.to_ascii_lowercase();
+        match primary.as_str() {
+            "en" => Some(Language::English),
+            "ru" => Some(Language::Russian),
+            "uk" => Some(Language::Ukrainian),
+            "pl" => Some(Language::Polish),
+            "be" => Some(Language::Belarusian),
+            _ => None,
         }
+    }
+
+    /// Resolve the language from the environment with gettext precedence:
+    /// `HERDR_LANG`, then `LC_ALL`, `LC_MESSAGES`, `LANG`.
+    pub fn from_env_optional() -> Option<Self> {
+        ["HERDR_LANG", "LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .filter_map(|variable| std::env::var(variable).ok())
+            .find_map(|value| Self::from_code(&value))
     }
 }
 
-impl From<crate::config::LanguageConfig> for Language {
-    fn from(value: crate::config::LanguageConfig) -> Self {
-        match value {
-            crate::config::LanguageConfig::English => Language::English,
-            crate::config::LanguageConfig::Russian => Language::Russian,
-            crate::config::LanguageConfig::Ukrainian => Language::Ukrainian,
-            crate::config::LanguageConfig::Polish => Language::Polish,
-            crate::config::LanguageConfig::Belarusian => Language::Belarusian,
-        }
-    }
-}
-
-// Active language, initialised from `HERDR_LANG` at load time.
+// Active language, initialised from the environment at startup.
 thread_local! {
-    static CURRENT_LANG: Cell<Language> = const { Cell::new(Language::English) };
+    static CURRENT_LANGUAGE: Cell<Language> = const { Cell::new(Language::English) };
 }
-/// Set the active language (called from `main` after `Language::from_env` and
-/// after `Config::load`; `HERDR_LANG` overrides the persisted `language` setting).
+/// Set the active language explicitly.
 pub fn set_language(language: Language) {
-    CURRENT_LANG.with(|cell| cell.set(language));
+    CURRENT_LANGUAGE.with(|cell| cell.set(language));
 }
 
 /// Return the active language.
 pub fn current_language() -> Language {
-    CURRENT_LANG.with(|cell| cell.get())
+    CURRENT_LANGUAGE.with(|cell| cell.get())
 }
-// === File-based override loading ===
-//
-// Overrides are loaded lazily from `~/.config/herdr/i18n/<language>.toml`.
-// Format:
-//   [translations]
-//   "cli.usage.title" = "Использование:"
-//
-// Each value is leaked to &'static str so translate() keeps returning &'static str
-// (zero-allocation after first load, backward-compatible).
 
-static TRANSLATION_OVERRIDES: LazyLock<Mutex<HashMap<Language, HashMap<&'static str, &'static str>>>> =
+/// Set the active language, preferring the environment over the persisted
+/// config (called early in `main` and again after `Config::load`).
+pub fn apply_language(configured: Language) {
+    set_language(Language::from_env_optional().unwrap_or(configured));
+}
+// === Linguists ===
+//
+// One linguist per language, built lazily: the embedded table plus optional
+// file overrides from `i18n/<language>.toml` next to `config.toml`.
+
+static LINGUISTS: LazyLock<Mutex<HashMap<Language, Linguist>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn load_overrides(language: Language) -> HashMap<&'static str, &'static str> {
-    let mut result = HashMap::new();
-    let path = override_path(language);
-    let content = match std::fs::read_to_string(&path) {
-        Ok(content) => content,
-        Err(_) => return result,
-    };
-    let parsed: toml::Value = match content.parse() {
-        Ok(parsed_value) => parsed_value,
-        Err(_) => return result,
-    };
-    let translations = match parsed.get("translations") {
-        Some(toml::Value::Table(translations_table)) => translations_table,
-        _ => return result,
-    };
-    for (key, value) in translations {
-        if let toml::Value::String(text) = value {
-            let key: &'static str = Box::leak(key.clone().into_boxed_str());
-            let text: &'static str = Box::leak(text.clone().into_boxed_str());
-            result.insert(key, text);
-        }
-    }
-    result
-}
-
-fn config_dir_fallback() -> Option<PathBuf> {
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-        if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg));
-        }
-    }
-    std::env::var("HOME")
-        .ok()
-        .map(|h| PathBuf::from(h).join(".config"))
-}
-
-fn override_path(language: Language) -> PathBuf {
-    let base = config_dir_fallback()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("herdr")
-        .join("i18n");
-    base.join(format!("{}.toml", language.code()))
-}
-
+/// Translate a key in the active language.
+///
+/// Precedence: file overrides, embedded table for the language, English, then
+/// the key itself (see [`MergedSource`]).
 pub fn translate(key: &'static str) -> &'static str {
     let language = current_language();
-    // 1. Check file overrides first.
-    {
-        let mut overrides = TRANSLATION_OVERRIDES.lock().unwrap();
-        let table = overrides.entry(language).or_insert_with(|| load_overrides(language));
-        if let Some(val) = table.get(key) {
-            return val;
-        }
-    }
-    // 2. Embedded table for the target language.
-    let table: Option<&HashMap<&'static str, &'static str>> = match language {
-        Language::Russian => Some(&*RUSSIAN_TRANSLATIONS),
-        Language::Ukrainian => Some(&*UKRAINIAN_TRANSLATIONS),
-        Language::Polish => Some(&*POLISH_TRANSLATIONS),
-        Language::Belarusian => Some(&*BELARUSIAN_TRANSLATIONS),
-        Language::English => None,
-    };
-    if let Some(translation_table) = table {
-        if let Some(value) = translation_table.get(key) {
-            return value;
-        }
-    }
-    // 3. Fallback to English.
-    let english = &*ENGLISH_TRANSLATIONS;
-    english.get(key).copied().unwrap_or(key)
+    let mut linguists = LINGUISTS.lock().unwrap();
+    linguists
+        .entry(language)
+        .or_insert_with(|| LanguageFactory::create(language))
+        .get(key)
 }
 
 // === OOP Design Patterns ===
@@ -164,7 +120,19 @@ pub fn translate(key: &'static str) -> &'static str {
 /// Strategy trait: any source of translations.
 pub trait TranslationSource: Send + Sync {
     fn get(&self, key: &'static str) -> Option<&'static str>;
-    fn language(&self) -> Language;
+}
+
+impl Language {
+    /// Embedded translation table for this language.
+    fn embedded_table(self) -> &'static HashMap<&'static str, &'static str> {
+        match self {
+            Language::English => &ENGLISH_TRANSLATIONS,
+            Language::Russian => &RUSSIAN_TRANSLATIONS,
+            Language::Ukrainian => &UKRAINIAN_TRANSLATIONS,
+            Language::Polish => &POLISH_TRANSLATIONS,
+            Language::Belarusian => &BELARUSIAN_TRANSLATIONS,
+        }
+    }
 }
 
 /// Embedded source (zero-allocation, compile-time tables).
@@ -174,37 +142,23 @@ pub struct EmbeddedSource {
 
 impl TranslationSource for EmbeddedSource {
     fn get(&self, key: &'static str) -> Option<&'static str> {
-        let table = match self.language {
-            Language::English => &*ENGLISH_TRANSLATIONS,
-            Language::Russian => &*RUSSIAN_TRANSLATIONS,
-            Language::Ukrainian => &*UKRAINIAN_TRANSLATIONS,
-            Language::Polish => &*POLISH_TRANSLATIONS,
-            Language::Belarusian => &*BELARUSIAN_TRANSLATIONS,
-        };
-        table.get(key).copied()
-    }
-    fn language(&self) -> Language {
-        self.language
+        self.language.embedded_table().get(key).copied()
     }
 }
 
 /// File-based override source (leaked strings).
 pub struct FileSource {
     overrides: HashMap<&'static str, &'static str>,
-    language: Language,
 }
 
 impl TranslationSource for FileSource {
     fn get(&self, key: &'static str) -> Option<&'static str> {
         self.overrides.get(key).copied()
     }
-    fn language(&self) -> Language {
-        self.language
-    }
 }
 
 impl FileSource {
-    pub fn load(path: &Path, language: Language) -> Option<Self> {
+    pub fn load(path: &Path) -> Option<Self> {
         let content = std::fs::read_to_string(path).ok()?;
         let parsed: toml::Value = content.parse().ok()?;
         let translations = parsed.get("translations")?.as_table()?;
@@ -216,13 +170,14 @@ impl FileSource {
                 overrides.insert(key, text);
             }
         }
-        Some(Self { overrides, language })
+        Some(Self { overrides })
     }
 }
 
-/// Composite: merged embedded + file overrides.
+/// Composite: file overrides, then the language table, then English.
 pub struct MergedSource {
     embedded: EmbeddedSource,
+    english: EmbeddedSource,
     file: Option<FileSource>,
 }
 
@@ -232,9 +187,7 @@ impl TranslationSource for MergedSource {
             .as_ref()
             .and_then(|file_source| file_source.get(key))
             .or_else(|| self.embedded.get(key))
-    }
-    fn language(&self) -> Language {
-        self.embedded.language()
+            .or_else(|| self.english.get(key))
     }
 }
 
@@ -249,9 +202,6 @@ impl Linguist {
     }
     pub fn get(&self, key: &'static str) -> &'static str {
         self.source.get(key).unwrap_or(key)
-    }
-    pub fn language(&self) -> Language {
-        self.source.language()
     }
 }
 
@@ -277,8 +227,14 @@ impl LinguistBuilder {
         let file = self
             .file_path
             .as_ref()
-            .and_then(|path| FileSource::load(path, self.language));
-        let merged = MergedSource { embedded, file };
+            .and_then(|path| FileSource::load(path));
+        let merged = MergedSource {
+            embedded,
+            english: EmbeddedSource {
+                language: Language::English,
+            },
+            file,
+        };
         Linguist::new(Box::new(merged))
     }
 }
@@ -295,11 +251,12 @@ impl LanguageFactory {
     }
 
     pub fn default_override_path(language: Language) -> PathBuf {
-        let base = config_dir_fallback()
+        crate::config::config_path()
+            .parent()
+            .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("herdr")
-            .join("i18n");
-        base.join(format!("{}.toml", language.code()))
+            .join("i18n")
+            .join(format!("{}.toml", language.code()))
     }
 }
 
@@ -463,7 +420,7 @@ static ENGLISH_TRANSLATIONS: LazyLock<HashMap<&'static str, &'static str>> = Laz
     translations.insert("msg.socket", "socket:");
     translations.insert(
         "msg.unknown_language",
-        "unknown language: {language} (use en or ru)",
+        "unknown language: {language} (use en, ru, uk, pl or be)",
     );
     translations.insert(
         "msg.config_invalid_toml",
@@ -496,7 +453,7 @@ static ENGLISH_TRANSLATIONS: LazyLock<HashMap<&'static str, &'static str>> = Laz
     );
     translations.insert(
         "msg.config_set_language_usage",
-        "usage: herdr config set language <en|ru>",
+        "usage: herdr config set language <en|ru|uk|pl|be>",
     );
     translations.insert(
         "msg.channel_set",
@@ -728,7 +685,7 @@ static RUSSIAN_TRANSLATIONS: LazyLock<HashMap<&'static str, &'static str>> = Laz
     translations.insert("msg.version", "herdr {version}");
     translations.insert(
         "msg.unknown_language",
-        "неизвестный язык: {language} (используйте en или ru)",
+        "неизвестный язык: {language} (используйте en, ru, uk, pl или be)",
     );
     translations.insert("msg.config_invalid_toml", "файл конфигурации {path} содержит некорректный TOML: {err}. Исправьте его перед изменением {context}.");
     translations.insert("msg.config_update_invalid_toml", "изменение {context} сделает {path} некорректным TOML: {err}; конфигурация оставлена без изменений");
@@ -757,7 +714,7 @@ static RUSSIAN_TRANSLATIONS: LazyLock<HashMap<&'static str, &'static str>> = Laz
     );
     translations.insert(
         "msg.config_set_language_usage",
-        "использование: herdr config set language <en|ru>",
+        "использование: herdr config set language <en|ru|uk|pl|be>",
     );
     translations.insert(
         "msg.channel_set",
@@ -829,26 +786,74 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_lang_is_english() {
+    fn default_language_is_english() {
         set_language(Language::English);
         assert_eq!(current_language(), Language::English);
     }
 
     #[test]
-    fn ru_lang_from_env() {
-        std::env::set_var("HERDR_LANG", "ru");
-        assert_eq!(Language::from_env(), Language::Russian);
-        std::env::remove_var("HERDR_LANG");
+    fn from_code_parses_language_tags() {
+        for language in Language::ALL {
+            assert_eq!(Language::from_code(language.code()), Some(language));
+        }
+        assert_eq!(Language::from_code("RU"), Some(Language::Russian));
+        assert_eq!(Language::from_code("ru_RU.UTF-8"), Some(Language::Russian));
+        assert_eq!(Language::from_code("be-BY"), Some(Language::Belarusian));
+        assert_eq!(Language::from_code("C"), None);
+        assert_eq!(Language::from_code(""), None);
     }
 
     #[test]
-    fn en_lang_from_env_defaults() {
-        std::env::remove_var("HERDR_LANG");
-        assert_eq!(Language::from_env(), Language::English);
+    fn language_serde_roundtrip_keeps_config_format() {
+        for language in Language::ALL {
+            let encoded = toml::Value::String(language.code().to_string());
+            let decoded: Language = toml::Value::try_into(encoded).unwrap();
+            assert_eq!(decoded, language);
+        }
+    }
+
+    /// Environment variables are process-wide, so every environment case
+    /// lives in one test to keep parallel tests from racing.
+    #[test]
+    fn language_from_env_follows_gettext_precedence() {
+        let _guard = crate::config::test_config_env_lock().lock().unwrap();
+        let names = ["HERDR_LANG", "LC_ALL", "LC_MESSAGES", "LANG"];
+        let saved: Vec<_> = names
+            .iter()
+            .map(|name| (*name, std::env::var(name).ok()))
+            .collect();
+        for name in names {
+            std::env::remove_var(name);
+        }
+
+        assert_eq!(Language::from_env_optional(), None);
+
+        std::env::set_var("LANG", "ru_RU.UTF-8");
+        assert_eq!(Language::from_env_optional(), Some(Language::Russian));
+
+        std::env::set_var("LC_MESSAGES", "uk_UA.UTF-8");
+        assert_eq!(Language::from_env_optional(), Some(Language::Ukrainian));
+
+        std::env::set_var("LC_ALL", "pl_PL.UTF-8");
+        assert_eq!(Language::from_env_optional(), Some(Language::Polish));
+
+        std::env::set_var("HERDR_LANG", "BE");
+        assert_eq!(Language::from_env_optional(), Some(Language::Belarusian));
+
+        // An unsupported tag is skipped and the next variable decides.
+        std::env::set_var("HERDR_LANG", "fr_FR.UTF-8");
+        assert_eq!(Language::from_env_optional(), Some(Language::Polish));
+
+        for (name, value) in saved {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
+        }
     }
 
     #[test]
-    fn english_returns_english_table() {
+    fn english_table_is_the_reference() {
         set_language(Language::English);
         assert_eq!(translate("app.name"), "herdr");
         assert_eq!(translate("cli.usage.title"), "Usage:");
@@ -866,13 +871,10 @@ mod tests {
     }
 
     #[test]
-    fn missing_ru_key_falls_back_to_english() {
-        set_language(Language::Russian);
-        // "msg.config_set_language" exists in ru, so pick a key only in en.
-        assert_eq!(
-            translate("msg.config_set_language"),
-            "Язык herdr установлен на {language} в {path}."
-        );
+    fn missing_ukrainian_key_falls_back_to_english() {
+        set_language(Language::Ukrainian);
+        // Ukrainian is partially translated; untouched keys come from English.
+        assert_eq!(translate("cli.usage.herdr"), "       herdr [options]");
     }
 
     #[test]
@@ -891,13 +893,109 @@ mod tests {
 
     #[test]
     fn russian_table_covers_all_english_keys() {
-        let en = &*ENGLISH_TRANSLATIONS;
-        let ru = &*RUSSIAN_TRANSLATIONS;
-        let missing: Vec<_> = en
+        let missing: Vec<_> = ENGLISH_TRANSLATIONS
             .keys()
-            .filter(|key| !ru.contains_key(**key))
+            .filter(|key| !RUSSIAN_TRANSLATIONS.contains_key(**key))
             .copied()
             .collect();
         assert!(missing.is_empty(), "missing ru translations: {missing:?}");
+    }
+
+    /// Ratchet: coverage only grows, and no table invents keys English lacks.
+    /// Raise a number when translations are added.
+    #[test]
+    fn language_coverage_does_not_regress() {
+        let minimum: &[(Language, usize)] = &[
+            (Language::English, ENGLISH_TRANSLATIONS.len()),
+            (Language::Russian, ENGLISH_TRANSLATIONS.len()),
+            (Language::Ukrainian, 3),
+            (Language::Polish, 3),
+            (Language::Belarusian, 3),
+        ];
+        for language in Language::ALL {
+            let table = language.embedded_table();
+            let floor = minimum
+                .iter()
+                .find(|(entry, _)| *entry == language)
+                .unwrap()
+                .1;
+            assert!(
+                table.len() >= floor,
+                "{language:?} lost translations: {} < {floor}",
+                table.len()
+            );
+            let unknown: Vec<_> = table
+                .keys()
+                .filter(|key| !ENGLISH_TRANSLATIONS.contains_key(**key))
+                .collect();
+            assert!(
+                unknown.is_empty(),
+                "{language:?} has keys missing from English: {unknown:?}"
+            );
+        }
+    }
+
+    fn placeholders(text: &str) -> Vec<&str> {
+        let mut found: Vec<_> = text
+            .match_indices('{')
+            .map(|(start, _)| {
+                let rest = &text[start + 1..];
+                &rest[..rest.find('}').unwrap_or(rest.len())]
+            })
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
+    #[test]
+    fn translations_keep_english_placeholders() {
+        for language in Language::ALL {
+            for (key, english) in ENGLISH_TRANSLATIONS.iter() {
+                if let Some(translated) = language.embedded_table().get(key) {
+                    assert_eq!(
+                        placeholders(translated),
+                        placeholders(english),
+                        "{language:?} translation of {key} lost or invented a placeholder"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn file_source_overrides_embedded_table() {
+        let directory = std::env::temp_dir().join(format!("herdr-i18n-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("ru.toml");
+        std::fs::write(
+            &path,
+            "[translations]\n\"cli.usage.title\" = \"Использование (файл):\"\n",
+        )
+        .unwrap();
+
+        let linguist = LinguistBuilder::new(Language::Russian)
+            .with_file_override(path.clone())
+            .build();
+        assert_eq!(linguist.get("cli.usage.title"), "Использование (файл):");
+        assert_eq!(linguist.get("app.name"), "herdr");
+
+        std::fs::remove_file(&path).unwrap();
+        let _ = std::fs::remove_dir(&directory);
+    }
+
+    #[test]
+    fn factory_override_path_sits_next_to_config() {
+        let _guard = crate::config::test_config_env_lock().lock().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("herdr-i18n-path-{}", std::process::id()));
+        std::env::set_var(
+            crate::config::CONFIG_PATH_ENV_VAR,
+            directory.join("config.toml"),
+        );
+        assert_eq!(
+            LanguageFactory::default_override_path(Language::Russian),
+            directory.join("i18n").join("ru.toml")
+        );
+        std::env::remove_var(crate::config::CONFIG_PATH_ENV_VAR);
     }
 }

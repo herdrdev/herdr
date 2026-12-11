@@ -439,7 +439,7 @@ fn config_set(args: &[String]) -> std::io::Result<i32> {
         eprintln!("{}", crate::i18n::translate("msg.config_set_language_usage"));
         return Ok(2);
     };
-    if !matches!(language, "en" | "ru") {
+    let Some(parsed_language) = crate::i18n::Language::from_code(language) else {
         eprintln!("{}", crate::i18n::translate("msg.error_prefix"));
         eprintln!(
             "{}",
@@ -447,7 +447,7 @@ fn config_set(args: &[String]) -> std::io::Result<i32> {
         );
         eprintln!("{}", crate::i18n::translate("msg.config_set_language_usage"));
         return Ok(2);
-    }
+    };
 
     let path = crate::config::config_path();
     let content = if path.exists() {
@@ -466,7 +466,11 @@ fn config_set(args: &[String]) -> std::io::Result<i32> {
         return Ok(1);
     }
 
-    let updated = crate::config::upsert_top_level_raw(&content, "language", &format!("\"{language}\""));
+    let updated = crate::config::upsert_top_level_raw(
+        &content,
+        "language",
+        &format!("\"{}\"", parsed_language.code()),
+    );
     if let Err(err) = updated.parse::<toml::Value>() {
         eprintln!(
             "{}",
@@ -484,13 +488,10 @@ fn config_set(args: &[String]) -> std::io::Result<i32> {
     println!(
         "{}",
         crate::i18n::translate("msg.config_set_language")
-            .replace("{language}", language)
+            .replace("{language}", parsed_language.code())
             .replace("{path}", &path.display().to_string())
     );
-    crate::i18n::set_language(match language {
-        "ru" => crate::i18n::Language::Russian,
-        _ => crate::i18n::Language::English,
-    });
+    crate::i18n::set_language(parsed_language);
     Ok(0)
 }
 
@@ -1077,7 +1078,7 @@ fn print_config_help() {
     );
     eprintln!(
         "  {:<34} {}",
-        "herdr config set language <en|ru>",
+        "herdr config set language <en|ru|uk|pl|be>",
         crate::i18n::translate("msg.config_set_desc")
     );
 }

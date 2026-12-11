@@ -519,15 +519,9 @@ fn finish_cli(outcome: io::Result<cli::CommandOutcome>) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     // Resolve interface language as early as possible so CLI help/usage and
-    // early error messages are translated. HERDR_LANG overrides for tests and
-    // ad-hoc sessions; the persisted config language is applied after load.
-    i18n::set_language(i18n::Language::from_env());
-    // Apply the persisted language before CLI subcommands and --help run:
-    // Config::load happens later in main, but help/status messages need the
-    // user's language already. HERDR_LANG wins over config.toml.
-    if std::env::var_os("HERDR_LANG").is_none() {
-        i18n::set_language(config::language_from_config().into());
-    }
+    // early error messages are translated. The environment wins over the
+    // persisted config language; Config::load applies it again later.
+    i18n::apply_language(config::language_from_config());
     let raw_args: Vec<String> = match args_as_utf8(std::env::args_os()) {
         Ok(args) => args,
         Err(err) => {
@@ -815,7 +809,7 @@ fn main() -> io::Result<()> {
     }
 
     let loaded_config = config::Config::load();
-    i18n::set_language(loaded_config.config.language.into());
+    i18n::apply_language(loaded_config.config.language);
     exit_if_nested_disabled(&loaded_config.config);
 
     let saved_federation =

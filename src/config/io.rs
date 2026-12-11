@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 
 use tracing::warn;
 
-use super::{model::LanguageConfig, model::LoadedConfig, Config, CONFIG_PATH_ENV_VAR};
+use super::{model::LoadedConfig, Config, CONFIG_PATH_ENV_VAR};
+use crate::i18n::Language;
 
 const KNOWN_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "advanced",
@@ -653,20 +654,18 @@ pub(crate) fn upsert_top_level_raw(content: &str, key: &str, value: &str) -> Str
 /// Read only the `language` key from config.toml for early CLI startup.
 /// Missing, unreadable, or unparsable files yield the default (English);
 /// `Config::load` reports the real diagnostics later.
-pub fn language_from_config() -> LanguageConfig {
+pub fn language_from_config() -> Language {
     let Ok(content) = std::fs::read_to_string(config_path()) else {
-        return LanguageConfig::default();
+        return Language::default();
     };
     let Ok(table) = content.parse::<toml::Table>() else {
-        return LanguageConfig::default();
+        return Language::default();
     };
-    match table.get("language").and_then(toml::Value::as_str) {
-        Some("ru") => LanguageConfig::Russian,
-        Some("uk") => LanguageConfig::Ukrainian,
-        Some("pl") => LanguageConfig::Polish,
-        Some("be") => LanguageConfig::Belarusian,
-        _ => LanguageConfig::English,
-    }
+    table
+        .get("language")
+        .and_then(toml::Value::as_str)
+        .and_then(Language::from_code)
+        .unwrap_or_default()
 }
 
 /// Write a key = value pair in a TOML section (creates section if missing).
@@ -883,25 +882,25 @@ mod tests {
         let path = dir.join("config.toml");
 
         std::env::set_var(CONFIG_PATH_ENV_VAR, &path);
-        assert_eq!(language_from_config(), LanguageConfig::English);
+        assert_eq!(language_from_config(), Language::English);
 
         std::fs::write(&path, "language = \"ru\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Russian);
+        assert_eq!(language_from_config(), Language::Russian);
 
         std::fs::write(&path, "language = \"uk\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Ukrainian);
+        assert_eq!(language_from_config(), Language::Ukrainian);
 
         std::fs::write(&path, "language = \"pl\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Polish);
+        assert_eq!(language_from_config(), Language::Polish);
 
         std::fs::write(&path, "language = \"be\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::Belarusian);
+        assert_eq!(language_from_config(), Language::Belarusian);
 
         std::fs::write(&path, "language = \"fr\"\n").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::English);
+        assert_eq!(language_from_config(), Language::English);
 
         std::fs::write(&path, "not = [valid").unwrap();
-        assert_eq!(language_from_config(), LanguageConfig::English);
+        assert_eq!(language_from_config(), Language::English);
 
         std::env::remove_var(CONFIG_PATH_ENV_VAR);
         let _ = std::fs::remove_dir_all(&dir);

@@ -1,5 +1,6 @@
 use std::{collections::BTreeSet, num::NonZeroUsize};
 
+use crate::i18n::Language;
 use crossterm::event::KeyModifiers;
 use serde::{de, Deserialize, Deserializer, Serialize};
 
@@ -308,21 +309,6 @@ pub fn validated_sidebar_bounds(min: u16, max: u16) -> Option<(u16, u16)> {
     }
 }
 
-/// Interface language for CLI messages and status text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
-pub enum LanguageConfig {
-    #[default]
-    #[serde(rename = "en")]
-    English,
-    #[serde(rename = "ru")]
-    Russian,
-    #[serde(rename = "uk")]
-    Ukrainian,
-    #[serde(rename = "pl")]
-    Polish,
-    #[serde(rename = "be")]
-    Belarusian,
-}
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -338,7 +324,7 @@ pub struct Config {
     pub advanced: AdvancedConfig,
     pub experimental: ExperimentalConfig,
     pub remote: RemoteConfig,
-    pub language: LanguageConfig,
+    pub language: Language,
 }
 
 #[derive(Debug)]
