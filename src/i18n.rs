@@ -17,6 +17,9 @@ pub enum Lang {
     #[default]
     En = 0,
     Ru = 1,
+    Uk = 2,
+    Pl = 3,
+    Be = 4,
 }
 
 impl Lang {
@@ -24,6 +27,9 @@ impl Lang {
     pub fn from_env() -> Self {
         match std::env::var("HERDR_LANG").as_deref() {
             Ok("ru") | Ok("RU") | Ok("Ru") => Lang::Ru,
+            Ok("uk") | Ok("UK") | Ok("Uk") => Lang::Uk,
+            Ok("pl") | Ok("PL") | Ok("Pl") => Lang::Pl,
+            Ok("be") | Ok("BE") | Ok("Be") => Lang::Be,
             _ => Lang::En,
         }
     }
@@ -34,6 +40,9 @@ impl From<crate::config::LanguageConfig> for Lang {
         match value {
             crate::config::LanguageConfig::En => Lang::En,
             crate::config::LanguageConfig::Ru => Lang::Ru,
+            crate::config::LanguageConfig::Uk => Lang::Uk,
+            crate::config::LanguageConfig::Pl => Lang::Pl,
+            crate::config::LanguageConfig::Be => Lang::Be,
         }
     }
 }
@@ -54,9 +63,15 @@ pub fn current_lang() -> Lang {
 }
 pub fn t(key: &'static str) -> &'static str {
     let lang = current_lang();
-    let ru = &*RU_TABLE;
-    if lang == Lang::Ru {
-        if let Some(value) = ru.get(key) {
+    let table: Option<&HashMap<&'static str, &'static str>> = match lang {
+        Lang::Ru => Some(&*RU_TABLE),
+        Lang::Uk => Some(&*UK_TABLE),
+        Lang::Pl => Some(&*PL_TABLE),
+        Lang::Be => Some(&*BE_TABLE),
+        Lang::En => None,
+    };
+    if let Some(t) = table {
+        if let Some(value) = t.get(key) {
             return value;
         }
     }
@@ -549,6 +564,31 @@ static RU_TABLE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|
     );
     m
 });
+
+static UK_TABLE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut m = HashMap::new();
+    m.insert("app.name", "herdr");
+    m.insert("app.tagline", "менеджер робочих областей терміналу для ШІ-агентів");
+    m.insert("cli.usage.title", "Використання:");
+    m
+});
+
+static PL_TABLE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut m = HashMap::new();
+    m.insert("app.name", "herdr");
+    m.insert("app.tagline", "menedżer przestrzeni roboczych terminala dla agentów AI");
+    m.insert("cli.usage.title", "Użycie:");
+    m
+});
+
+static BE_TABLE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut m = HashMap::new();
+    m.insert("app.name", "herdr");
+    m.insert("app.tagline", "менеджар рабочых абласцей тэрмінала для ІІ-агентаў");
+    m.insert("cli.usage.title", "Выкарыстанне:");
+    m
+});
+
 
 /// Translate `key` into the active language.
 ///

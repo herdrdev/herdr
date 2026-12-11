@@ -315,6 +315,9 @@ pub enum LanguageConfig {
     #[default]
     En,
     Ru,
+    Uk,
+    Pl,
+    Be,
 }
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]

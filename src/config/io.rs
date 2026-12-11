@@ -662,6 +662,9 @@ pub fn language_from_config() -> LanguageConfig {
     };
     match table.get("language").and_then(toml::Value::as_str) {
         Some("ru") => LanguageConfig::Ru,
+        Some("uk") => LanguageConfig::Uk,
+        Some("pl") => LanguageConfig::Pl,
+        Some("be") => LanguageConfig::Be,
         _ => LanguageConfig::En,
     }
 }
@@ -884,6 +887,15 @@ mod tests {
 
         std::fs::write(&path, "language = \"ru\"\n").unwrap();
         assert_eq!(language_from_config(), LanguageConfig::Ru);
+
+        std::fs::write(&path, "language = \"uk\"\n").unwrap();
+        assert_eq!(language_from_config(), LanguageConfig::Uk);
+
+        std::fs::write(&path, "language = \"pl\"\n").unwrap();
+        assert_eq!(language_from_config(), LanguageConfig::Pl);
+
+        std::fs::write(&path, "language = \"be\"\n").unwrap();
+        assert_eq!(language_from_config(), LanguageConfig::Be);
 
         std::fs::write(&path, "language = \"fr\"\n").unwrap();
         assert_eq!(language_from_config(), LanguageConfig::En);
