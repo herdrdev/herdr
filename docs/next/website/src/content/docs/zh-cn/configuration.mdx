@@ -38,6 +38,20 @@ herdr --default-config > ~/.config/herdr/config.toml
 onboarding = false
 ```
 
+## 界面语言
+
+Herdr 的 CLI(`--help`、`herdr config`、`herdr channel` 以及状态消息)可以显示为俄语。设置顶层 `language` 键,或使用配置命令:
+
+```bash
+herdr config set language ru
+```
+
+```toml
+language = "ru"
+```
+
+可用值为 `en`(默认)和 `ru`。`HERDR_LANG` 环境变量可在单次运行中覆盖该设置,例如 `HERDR_LANG=ru herdr --help`。终端 UI 本身仍为英文;目前只有 CLI 部分已本地化。
+
 ## 重载配置
 
 编辑 `config.toml` 后，重载正在运行的服务器：

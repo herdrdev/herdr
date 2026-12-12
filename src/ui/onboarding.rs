@@ -1,17 +1,31 @@
 use ratatui::layout::Rect;
 
 pub(crate) const ONBOARDING_TITLE: &str = "  herdr";
-pub(crate) const ONBOARDING_SUBTITLE: &str = "  terminal workspace manager for coding agents";
-pub(crate) const ONBOARDING_DESCRIPTION: [&str; 3] = [
-    "  this is a mouse-first terminal.",
-    "  click the sidebar to switch workspaces, drag pane",
-    "  borders to resize, right-click for context menus.",
-];
-pub(crate) const ONBOARDING_PREFIX_SUFFIX: &str = " enters prefix mode · ";
 pub(crate) const ONBOARDING_HELP_LABEL: &str = "?";
-pub(crate) const ONBOARDING_HELP_SUFFIX: &str = " shows keybinds and settings";
-pub(crate) const ONBOARDING_NEXT: &str =
-    "  next: install optional agent integrations for more reliable state";
+
+pub(crate) fn onboarding_subtitle() -> &'static str {
+    crate::i18n::translate("msg.onboarding_subtitle")
+}
+
+pub(crate) fn onboarding_description() -> [&'static str; 3] {
+    [
+        crate::i18n::translate("msg.onboarding_description_mouse"),
+        crate::i18n::translate("msg.onboarding_description_sidebar"),
+        crate::i18n::translate("msg.onboarding_description_borders"),
+    ]
+}
+
+pub(crate) fn onboarding_prefix_suffix() -> &'static str {
+    crate::i18n::translate("msg.onboarding_prefix_suffix")
+}
+
+pub(crate) fn onboarding_help_suffix() -> &'static str {
+    crate::i18n::translate("msg.onboarding_help_suffix")
+}
+
+pub(crate) fn onboarding_next() -> &'static str {
+    crate::i18n::translate("msg.onboarding_next")
+}
 
 pub(crate) fn onboarding_welcome_continue_rect(area: Rect) -> Rect {
     super::widgets::continue_button_rect(area)

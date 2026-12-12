@@ -76,14 +76,20 @@ pub(super) fn render_mobile_notification_banner(
         SemanticNotificationKind::NeedsAttention => event
             .title
             .strip_suffix(" needs attention")
-            .map(|agent| format!("{agent} waiting"))
+            .map(|agent| {
+                crate::i18n::translate("msg.notification_agent_waiting").replace("{agent}", agent)
+            })
             .unwrap_or_else(|| event.title.clone()),
         SemanticNotificationKind::Finished => event
             .title
             .strip_suffix(" finished")
-            .map(|agent| format!("{agent} done"))
+            .map(|agent| {
+                crate::i18n::translate("msg.notification_agent_done").replace("{agent}", agent)
+            })
             .unwrap_or_else(|| event.title.clone()),
-        SemanticNotificationKind::UpdateInstalled => "update ready".to_owned(),
+        SemanticNotificationKind::UpdateInstalled => {
+            crate::i18n::translate("msg.notification_update_ready").to_owned()
+        }
         SemanticNotificationKind::Custom => event.title.clone(),
     };
     let dot_color = match event.kind {

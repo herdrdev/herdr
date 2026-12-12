@@ -12,7 +12,7 @@ pub(super) fn render_worktree_create_overlay(
         inner.x,
         inner.y,
         inner.width,
-        "new worktree",
+        crate::i18n::translate("msg.worktree_create_title"),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -23,7 +23,7 @@ pub(super) fn render_worktree_create_overlay(
         inner.x,
         inner.y + 2,
         inner.width,
-        " branch",
+        crate::i18n::translate("msg.worktree_branch_label"),
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
     let input = Rect::new(inner.x, inner.y + 3, inner.width, 1);
@@ -39,7 +39,7 @@ pub(super) fn render_worktree_create_overlay(
         inner.x,
         inner.y + 5,
         inner.width,
-        " checkout",
+        crate::i18n::translate("msg.worktree_checkout_label"),
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
     put_text(
@@ -56,7 +56,7 @@ pub(super) fn render_worktree_create_overlay(
             inner.x,
             inner.y + 8,
             inner.width,
-            " creating…",
+            crate::i18n::translate("msg.worktree_creating"),
             Style::default().fg(p.accent).bg(p.panel_bg),
         );
     } else if let Some(error) = create.error.as_deref() {
@@ -76,7 +76,7 @@ pub(super) fn render_worktree_create_overlay(
     button(
         b,
         *primary,
-        " ↵ create and open ",
+        crate::i18n::translate("msg.worktree_create_open"),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -85,7 +85,7 @@ pub(super) fn render_worktree_create_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        crate::i18n::translate("msg.cancel_button"),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)
@@ -119,7 +119,7 @@ pub(super) fn render_worktree_open_overlay(
         inner.x,
         inner.y,
         inner.width,
-        "open worktree",
+        crate::i18n::translate("msg.worktree_open_title"),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -137,7 +137,7 @@ pub(super) fn render_worktree_open_overlay(
         } else if !open.query.is_empty() {
             format!(" / {}", open.query)
         } else {
-            " / filter worktrees".to_owned()
+            crate::i18n::translate("msg.worktree_filter_hint").to_owned()
         },
         Style::default()
             .fg(if open.search_focused {
@@ -148,9 +148,11 @@ pub(super) fn render_worktree_open_overlay(
             .bg(p.panel_bg),
     );
     let count = if filtered.len() == open.entries.len() {
-        format!("{} checkouts", open.entries.len())
+        crate::i18n::translate_plural("msg.worktree_checkouts", open.entries.len() as u64)
     } else {
-        format!("{}/{} checkouts", filtered.len(), open.entries.len())
+        crate::i18n::translate("msg.worktree_checkouts_filtered")
+            .replace("{shown}", &filtered.len().to_string())
+            .replace("{total}", &open.entries.len().to_string())
     };
     let cursor = if open.search_focused {
         text_editor::render(
@@ -245,7 +247,7 @@ pub(super) fn render_worktree_open_overlay(
             body.x,
             body.y,
             body.width,
-            " no matching worktrees",
+            crate::i18n::translate("msg.worktree_no_matching"),
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
@@ -255,7 +257,7 @@ pub(super) fn render_worktree_open_overlay(
             inner.x,
             inner.bottom() - 3,
             inner.width,
-            " opening…",
+            crate::i18n::translate("msg.worktree_opening"),
             Style::default().fg(p.accent).bg(p.panel_bg),
         );
     } else if let Some(error) = open.error.as_deref() {
@@ -275,7 +277,7 @@ pub(super) fn render_worktree_open_overlay(
     button(
         b,
         *primary,
-        " ↵ open ",
+        crate::i18n::translate("msg.worktree_open_button"),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -284,7 +286,7 @@ pub(super) fn render_worktree_open_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        crate::i18n::translate("msg.cancel_button"),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)
@@ -317,7 +319,7 @@ pub(super) fn render_worktree_remove_overlay(
         inner.x,
         inner.y,
         inner.width,
-        " delete worktree checkout?",
+        crate::i18n::translate("msg.worktree_remove_title"),
         Style::default()
             .fg(p.red)
             .bg(p.panel_bg)
@@ -328,7 +330,7 @@ pub(super) fn render_worktree_remove_overlay(
         inner.x,
         inner.y + 1,
         inner.width,
-        " This removes the checkout folder:",
+        crate::i18n::translate("msg.worktree_remove_body"),
         Style::default().fg(p.text).bg(p.panel_bg),
     );
     put_text(
@@ -344,7 +346,7 @@ pub(super) fn render_worktree_remove_overlay(
         inner.x,
         inner.y + 3,
         inner.width,
-        " The branch is not deleted. The Herdr workspace will close.",
+        crate::i18n::translate("msg.worktree_remove_branch_note"),
         Style::default().fg(p.text).bg(p.panel_bg),
     );
     if remove.force_confirmation {
@@ -353,7 +355,7 @@ pub(super) fn render_worktree_remove_overlay(
             inner.x,
             inner.y + 4,
             inner.width,
-            " Dirty or untracked files will be permanently deleted.",
+            crate::i18n::translate("msg.worktree_remove_dirty_warning"),
             Style::default().fg(p.red).bg(p.panel_bg),
         );
     }
@@ -363,7 +365,7 @@ pub(super) fn render_worktree_remove_overlay(
             inner.x,
             inner.y + 5,
             inner.width,
-            " removing…",
+            crate::i18n::translate("msg.worktree_removing"),
             Style::default().fg(p.accent).bg(p.panel_bg),
         );
     } else if let Some(error) = remove.error.as_deref() {
@@ -384,9 +386,9 @@ pub(super) fn render_worktree_remove_overlay(
         b,
         *primary,
         if remove.force_confirmation {
-            " ↵ delete anyway "
+            crate::i18n::translate("msg.worktree_delete_anyway")
         } else {
-            " ↵ remove "
+            crate::i18n::translate("msg.worktree_remove_button")
         },
         Style::default()
             .fg(p.fill_foreground())
@@ -396,7 +398,7 @@ pub(super) fn render_worktree_remove_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        crate::i18n::translate("msg.cancel_button"),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)

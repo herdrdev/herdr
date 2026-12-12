@@ -348,9 +348,9 @@ fn render_release_notes_overlay(
         subtitle_area.y,
         subtitle_area.width,
         if notes.preview {
-            "update ready"
+            crate::i18n::translate("msg.announcement_update_ready")
         } else {
-            "what's new in this release"
+            crate::i18n::translate("msg.announcement_whats_new")
         },
         base.fg(p.overlay1),
     );
@@ -539,9 +539,9 @@ fn render_onboarding_overlay(
     let prefix = k.primary_prefix_label();
     let hint_width = display_width("  ")
         + display_width(&prefix)
-        + display_width(crate::ui::ONBOARDING_PREFIX_SUFFIX)
+        + display_width(crate::ui::onboarding_prefix_suffix())
         + display_width(crate::ui::ONBOARDING_HELP_LABEL)
-        + display_width(crate::ui::ONBOARDING_HELP_SUFFIX);
+        + display_width(crate::ui::onboarding_help_suffix());
     let outer = popup_with_width_cap(b.area, (hint_width + 5).max(64), 16, 3)?;
     let inner = panel(b, outer, p.accent, p.panel_bg)?;
     if inner.height < 11 {
@@ -572,12 +572,12 @@ fn render_onboarding_overlay(
         stack.header.x,
         stack.header.y.saturating_add(1),
         stack.header.width,
-        crate::ui::ONBOARDING_SUBTITLE,
+        crate::ui::onboarding_subtitle(),
         muted,
     );
 
     let content = stack.content;
-    for (offset, line) in crate::ui::ONBOARDING_DESCRIPTION.iter().enumerate() {
+    for (offset, line) in crate::ui::onboarding_description().iter().enumerate() {
         put_text(
             b,
             content.x,
@@ -593,9 +593,9 @@ fn render_onboarding_overlay(
     for (value, style) in [
         ("  ", base),
         (prefix.as_str(), accent),
-        (crate::ui::ONBOARDING_PREFIX_SUFFIX, text),
+        (crate::ui::onboarding_prefix_suffix(), text),
         (crate::ui::ONBOARDING_HELP_LABEL, accent),
-        (crate::ui::ONBOARDING_HELP_SUFFIX, text),
+        (crate::ui::onboarding_help_suffix(), text),
     ] {
         let width = display_width(value);
         put_text(
@@ -613,7 +613,7 @@ fn render_onboarding_overlay(
         content.x,
         content.y.saturating_add(5),
         content.width,
-        crate::ui::ONBOARDING_NEXT,
+        crate::ui::onboarding_next(),
         text,
     );
 
@@ -746,14 +746,7 @@ fn render_navigator_overlay(
         .iter()
         .filter(|row| matches!(row.target, ClientNavigatorTarget::Pane { .. }))
         .count();
-    let count = format!(
-        "{terminal_count} {}",
-        if terminal_count == 1 {
-            "terminal"
-        } else {
-            "terminals"
-        }
-    );
+    let count = crate::i18n::translate_plural("msg.terminals", terminal_count as u64);
     put_text(
         b,
         i.x,
@@ -817,7 +810,7 @@ fn render_navigator_overlay(
             body.x,
             body.y,
             body.width,
-            " No matching agents or terminals",
+            crate::i18n::translate("msg.navigator_no_matching"),
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
@@ -950,7 +943,7 @@ fn render_navigator_overlay(
                     if r.agent.is_some() {
                         status_text(status)
                     } else {
-                        "shell"
+                        crate::i18n::translate("msg.shell_label")
                     },
                     meta_style,
                 );
@@ -1021,9 +1014,9 @@ fn render_navigator_overlay(
         i.bottom() - 1,
         i.width,
         if n.search_focused {
-            " search type · move ↑↓/ctrl+n/p · open enter · back esc"
+            crate::i18n::translate("msg.navigator_search_hint")
         } else {
-            " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
+            crate::i18n::translate("msg.navigator_hint")
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
@@ -1126,7 +1119,7 @@ fn render_help_overlay(
         i.x,
         i.y,
         i.width,
-        "keybinds",
+        crate::i18n::translate("msg.keybinds_title"),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -1230,9 +1223,9 @@ fn render_help_overlay(
         i.bottom() - 1,
         i.width,
         if h.search_focused {
-            " edit ←→/home/end · kill ^u/^k · yank ^y · scroll ↑↓ · back esc"
+            crate::i18n::translate("msg.keybinds_edit_hint")
         } else {
-            " search / · scroll j/k/↑↓/pgup/pgdn · close esc/enter"
+            crate::i18n::translate("msg.keybinds_hint")
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use tracing::warn;
 
 use super::{model::LoadedConfig, Config, CONFIG_PATH_ENV_VAR};
+use crate::i18n::Language;
 
 const KNOWN_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "advanced",
@@ -17,6 +18,7 @@ const KNOWN_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "ui",
     "update",
     "worktrees",
+    "language",
 ];
 
 pub fn app_dir_name() -> &'static str {
@@ -594,6 +596,78 @@ pub(crate) fn upsert_top_level_bool(content: &str, key: &str, value: bool) -> St
     }
 }
 
+/// Insert or replace a top-level `key = value` line (outside any TOML
+/// section). Section headers — both `[table]` and `[[array]]` — end the
+/// top-level region, so keys inside sections are never touched.
+pub(crate) fn upsert_top_level_raw(content: &str, key: &str, value: &str) -> String {
+    let assignment = format!("{key} = {value}");
+    let lines: Vec<&str> = content.lines().collect();
+    let mut result = Vec::with_capacity(lines.len() + 1);
+    let mut in_section = false;
+    let mut replaced = false;
+
+    for line in &lines {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_section = true;
+        }
+        if !in_section
+            && !replaced
+            && trimmed
+                .strip_prefix(key)
+                .is_some_and(|rest| rest.trim_start().starts_with('='))
+        {
+            result.push(assignment.clone());
+            replaced = true;
+            continue;
+        }
+        result.push((*line).to_string());
+    }
+
+    if !replaced {
+        // Insert before the first section header so the key stays top-level.
+        let section_at = result
+            .iter()
+            .position(|line| {
+                let trimmed = line.trim();
+                trimmed.starts_with('[') && trimmed.ends_with(']')
+            })
+            .unwrap_or(result.len());
+        if section_at < result.len() {
+            // Key sits right before the section; add a blank line separator
+            // unless the preceding line already is one.
+            result.insert(section_at, assignment);
+            if section_at == 0 || !result[section_at - 1].trim().is_empty() {
+                result.insert(section_at + 1, String::new());
+            }
+        } else {
+            if !result.is_empty() && !result.last().is_some_and(|l| l.trim().is_empty()) {
+                result.push(String::new());
+            }
+            result.push(assignment);
+        }
+    }
+
+    result.join("\n") + "\n"
+}
+
+/// Read only the `language` key from config.toml for early CLI startup.
+/// Missing, unreadable, or unparsable files yield the default (English);
+/// `Config::load` reports the real diagnostics later.
+pub fn language_from_config() -> Language {
+    let Ok(content) = std::fs::read_to_string(config_path()) else {
+        return Language::default();
+    };
+    let Ok(table) = content.parse::<toml::Table>() else {
+        return Language::default();
+    };
+    table
+        .get("language")
+        .and_then(toml::Value::as_str)
+        .and_then(Language::from_code)
+        .unwrap_or_default()
+}
+
 /// Write a key = value pair in a TOML section (creates section if missing).
 pub fn upsert_section_value(content: &str, section: &str, key: &str, value: &str) -> String {
     upsert_section_raw(content, section, key, value)
@@ -757,6 +831,79 @@ mod tests {
         let updated = upsert_top_level_bool(content, "onboarding", false);
         assert!(updated.contains("onboarding = false"));
         assert!(!updated.contains("onboarding = true"));
+    }
+
+    #[test]
+    fn upsert_top_level_raw_replaces_existing_top_level_key() {
+        let content = "onboarding = true\nlanguage = \"en\"\n[ui]\nscale = 1\n";
+        let updated = upsert_top_level_raw(content, "language", "\"ru\"");
+        assert_eq!(
+            updated,
+            "onboarding = true\nlanguage = \"ru\"\n[ui]\nscale = 1\n"
+        );
+        updated.parse::<toml::Table>().unwrap();
+    }
+
+    #[test]
+    fn upsert_top_level_raw_inserts_before_first_section() {
+        let content = "# comment\n[ui]\nscale = 1\n";
+        let updated = upsert_top_level_raw(content, "language", "\"ru\"");
+        assert_eq!(updated, "# comment\nlanguage = \"ru\"\n\n[ui]\nscale = 1\n");
+        updated.parse::<toml::Table>().unwrap();
+    }
+
+    #[test]
+    fn upsert_top_level_raw_ignores_keys_inside_sections() {
+        let content = "[ui]\nlanguage = \"en\"\n[[plugin]]\nid = \"x\"\n";
+        let updated = upsert_top_level_raw(content, "language", "\"ru\"");
+        assert!(updated.starts_with("language = \"ru\"\n"));
+        assert!(updated.contains("[ui]\nlanguage = \"en\""));
+        updated.parse::<toml::Table>().unwrap();
+    }
+
+    #[test]
+    fn upsert_top_level_raw_appends_to_empty_config() {
+        let updated = upsert_top_level_raw("", "language", "\"ru\"");
+        assert_eq!(updated, "language = \"ru\"\n");
+    }
+
+    #[test]
+    fn language_from_config_reads_ru_and_defaults_to_en() {
+        let _guard = crate::config::test_config_env_lock().lock().unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "herdr-i18n-language-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+
+        std::env::set_var(CONFIG_PATH_ENV_VAR, &path);
+        assert_eq!(language_from_config(), Language::English);
+
+        std::fs::write(&path, "language = \"ru\"\n").unwrap();
+        assert_eq!(language_from_config(), Language::Russian);
+
+        std::fs::write(&path, "language = \"uk\"\n").unwrap();
+        assert_eq!(language_from_config(), Language::Ukrainian);
+
+        std::fs::write(&path, "language = \"pl\"\n").unwrap();
+        assert_eq!(language_from_config(), Language::Polish);
+
+        std::fs::write(&path, "language = \"be\"\n").unwrap();
+        assert_eq!(language_from_config(), Language::Belarusian);
+
+        std::fs::write(&path, "language = \"fr\"\n").unwrap();
+        assert_eq!(language_from_config(), Language::English);
+
+        std::fs::write(&path, "not = [valid").unwrap();
+        assert_eq!(language_from_config(), Language::English);
+
+        std::env::remove_var(CONFIG_PATH_ENV_VAR);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
