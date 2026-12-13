@@ -508,7 +508,7 @@ delivery = "system"
 system_command = "/usr/local/bin/my-notifier"
 ```
 
-Herdr starts the program once for each eligible agent notification, including those from saved SSH machines. It writes one JSON object to standard input and closes the pipe. Treat the values as untrusted display text. A typical event looks like this:
+Herdr runs the program locally for agent notifications, including those from saved SSH machines. It writes one JSON object to standard input and closes the pipe. Treat the values as untrusted display text. A typical event looks like this:
 
 ```json
 {
@@ -538,7 +538,9 @@ herdr pane report-metadata "$HERDR_PANE_ID" --source my-agent --ttl-ms 10000 \
   --token "notification_request=Which port should I use?"
 ```
 
-Without a matching token the preview is `null`. Herdr does not read terminal output or conversation logs for this field. Custom notifications and update notices keep using the normal system notifier.
+Publish the preview before the state change, keep it alive longer than `delay_seconds`, and clear or replace it when the agent resumes. Otherwise a later event may reuse an old preview. Without a matching token the preview is `null`. Herdr never reads terminal output or conversation logs for this field.
+
+Herdr uses the native notifier for custom and update notices, when the program cannot start, or when 32 helpers are already running. A helper can wait for input indefinitely. Exit codes other than 0 and 10 are logged as failures without showing a second notification.
 
 ## Sound
 

@@ -180,61 +180,77 @@ fn notification_command_uses_the_originating_endpoint_and_only_its_matching_prev
     state.config.toast_delivery = crate::config::ToastDelivery::System;
     state.config.toast_system_command = Some("test-notifier".into());
     state.config.toast_delay_seconds = 0;
-    let mut source = snapshot();
-    source.boot_id = "remote-boot".into();
-    let mut blocked = agent("assistant", crate::api::schema::AgentStatus::Blocked, 1);
-    blocked.tokens = vec![
-        ("notification_request".into(), "Which port?".into()),
-        ("notification_finished".into(), "wrong event".into()),
-        ("other".into(), "unrelated".into()),
-    ];
-    source.agents = vec![blocked];
-    state.set_endpoint_snapshot(&remote, Box::new(source));
-    let event = SemanticNotification {
-        kind: SemanticNotificationKind::NeedsAttention,
-        title: "pi needs attention".into(),
-        body: None,
-        sound: None,
-        agent: Some("pi".into()),
-        workspace_id: Some("ws_1".into()),
-        tab_id: Some("tab_1".into()),
-        pane_id: Some("pane_1".into()),
-        position: None,
-    };
-    let (effects, _) = state.receive_notification(&remote, event, std::time::Instant::now());
-    let [ClientShellNotificationEffect::Command {
-        payload, target, ..
-    }] = effects.as_slice()
-    else {
-        panic!("expected a single client notification command");
-    };
-    let data: serde_json::Value = serde_json::from_slice(payload).unwrap();
-    assert_eq!(data["endpoint"], remote.storage_key());
-    assert_eq!(data["machine"], "Build");
-    assert_eq!(data["pane_id"], "pane_1");
-    assert_eq!(data["preview"], "Which port?");
-    assert!(!data.to_string().contains("wrong event"));
-    assert!(!data.to_string().contains("unrelated"));
-    let outcome = state.activate_system_notification(target.clone());
-    assert!(
-        matches!(&outcome.actions[..], [ClientShellAction::ActivateEndpoint {
-        endpoint_id, target: Some(ClientEndpointFocusTarget::Notification { pane_id, boot_id }),
-    }] if endpoint_id == &remote && pane_id == "pane_1" && boot_id == "remote-boot")
-    );
-    state.set_endpoint_status(&remote, ClientEndpointStatus::Reconnecting);
-    assert!(state
-        .activate_system_notification(target.clone())
-        .actions
-        .is_empty());
+    state.outer_focused = Some(false);
+    use crate::api::schema::AgentStatus;
+    use SemanticNotificationKind::{Finished, NeedsAttention};
+    for (endpoint, kind, status, expected) in [
+        (
+            &remote,
+            NeedsAttention,
+            AgentStatus::Blocked,
+            Some("Which port?"),
+        ),
+        (
+            &ClientEndpointId::Local,
+            Finished,
+            AgentStatus::Idle,
+            Some("All done"),
+        ),
+        (&remote, NeedsAttention, AgentStatus::Blocked, None),
+    ] {
+        let mut source = snapshot();
+        source.boot_id = state.endpoint_boot_id(endpoint).unwrap().to_owned();
+        source.revision = 2;
+        source.agents = vec![agent("assistant", AgentStatus::Working, 1)];
+        state.set_endpoint_snapshot(endpoint, Box::new(source.clone()));
+        source.revision += 1;
+        let mut current = agent("assistant", status, 2);
+        current.tokens = vec![
+            ("notification_request".into(), "Which port?".into()),
+            ("notification_finished".into(), "All done".into()),
+            ("other".into(), "unrelated".into()),
+        ];
+        source.agents = vec![current];
+        state.set_endpoint_snapshot(endpoint, Box::new(source));
+        let event = SemanticNotification {
+            kind,
+            title: "test".into(),
+            body: None,
+            sound: None,
+            agent: Some(if expected.is_some() { "pi" } else { "claude" }.into()),
+            workspace_id: Some("ws_1".into()),
+            tab_id: Some("tab_1".into()),
+            pane_id: Some("pane_1".into()),
+            position: None,
+        };
+        let (effects, _) = state.receive_notification(endpoint, event, std::time::Instant::now());
+        let [ClientShellNotificationEffect::System {
+            command: Some((_, payload)),
+            target: Some(target),
+            ..
+        }] = effects.as_slice()
+        else {
+            panic!("expected an actionable notification")
+        };
+        let data: serde_json::Value = serde_json::from_slice(payload).unwrap();
+        assert_eq!(data["endpoint"], endpoint.storage_key());
+        assert_eq!(
+            data["machine"].as_str(),
+            (!endpoint.is_local()).then_some("Build")
+        );
+        assert_eq!(data["pane_id"], target.pane_id);
+        assert_eq!(data["preview"].as_str(), expected);
+        assert!(!data.to_string().contains("unrelated"));
+    }
 }
 
-#[cfg(windows)]
 #[test]
 fn system_notification_clicks_keep_endpoint_and_boot_identity() {
     let (mut state, remote) = state_with_remote();
     state.config.toast_delivery = crate::config::ToastDelivery::System;
     state.config.toast_delay_seconds = 0;
     state.outer_focused = Some(false);
+    state.config.toast_system_command = Some("test-notifier".into());
     for endpoint_id in [ClientEndpointId::Local, remote.clone()] {
         let (effects, _) = state.receive_notification(
             &endpoint_id,
@@ -253,6 +269,7 @@ fn system_notification_clicks_keep_endpoint_and_boot_identity() {
         );
         let [ClientShellNotificationEffect::System {
             target: Some(target),
+            command: None,
             ..
         }] = effects.as_slice()
         else {

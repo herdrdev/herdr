@@ -721,15 +721,10 @@ pub(crate) enum ClientShellNotificationEffect {
         title: String,
         body: Option<String>,
     },
-    Command {
-        program: std::path::PathBuf,
-        payload: Vec<u8>,
-        target: ClientSystemNotificationTarget,
-    },
     System {
         title: String,
         body: Option<String>,
-        #[cfg(windows)]
+        command: Option<(std::path::PathBuf, Vec<u8>)>,
         target: Option<ClientSystemNotificationTarget>,
     },
 }

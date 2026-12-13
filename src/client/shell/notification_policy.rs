@@ -229,18 +229,19 @@ impl ClientShellState {
                     });
                 }
                 crate::config::ToastDelivery::System if !suppress_external => {
-                    if let Some(program) = &self.config.toast_system_command {
-                        if let Some(effect) = self.notification_command(&pending, program) {
-                            effects.push(effect);
-                            continue;
-                        }
-                    }
-                    #[cfg(windows)]
-                    let target = self.notification_target(&pending);
+                    let target = pending.event.pane_id.as_ref().and_then(|pane_id| {
+                        Some(ClientSystemNotificationTarget {
+                            endpoint_id: pending.endpoint_id.clone(),
+                            boot_id: self.endpoint_boot_id(&pending.endpoint_id)?.to_owned(),
+                            pane_id: pane_id.clone(),
+                        })
+                    });
                     effects.push(ClientShellNotificationEffect::System {
+                        command: target
+                            .as_ref()
+                            .and_then(|target| self.notification_command(&pending.event, target)),
                         title: pending.event.title,
                         body: pending.event.body,
-                        #[cfg(windows)]
                         target,
                     });
                 }
@@ -250,34 +251,18 @@ impl ClientShellState {
         (effects, repaint)
     }
 
-    fn notification_target(
-        &self,
-        pending: &ClientPendingNotification,
-    ) -> Option<ClientSystemNotificationTarget> {
-        Some(ClientSystemNotificationTarget {
-            endpoint_id: pending.endpoint_id.clone(),
-            boot_id: self.endpoint_boot_id(&pending.endpoint_id)?.to_owned(),
-            pane_id: pending.event.pane_id.clone()?,
-        })
-    }
-
     fn notification_command(
         &self,
-        pending: &ClientPendingNotification,
-        program: &std::path::Path,
-    ) -> Option<ClientShellNotificationEffect> {
-        let event = &pending.event;
+        event: &SemanticNotification,
+        target: &ClientSystemNotificationTarget,
+    ) -> Option<(std::path::PathBuf, Vec<u8>)> {
+        let program = self.config.toast_system_command.as_ref()?;
         let (kind, token) = match event.kind {
             SemanticNotificationKind::Finished => ("finished", "notification_finished"),
             SemanticNotificationKind::NeedsAttention => ("needs_attention", "notification_request"),
             _ => return None,
         };
-        let target = self.notification_target(pending)?;
-        let endpoint = self
-            .endpoints
-            .iter()
-            .find(|e| e.endpoint_id == target.endpoint_id)?;
-        let snapshot = endpoint.snapshot.as_ref()?;
+        let snapshot = self.endpoint_snapshot(&target.endpoint_id)?;
         // Never forward the terminal buffer or unrelated pane metadata.
         let preview = snapshot
             .agents
@@ -300,7 +285,7 @@ impl ClientShellState {
             "title": event.title,
             "body": event.body,
             "endpoint": target.endpoint_id.storage_key(),
-            "machine": (!target.endpoint_id.is_local()).then_some(&endpoint.label),
+            "machine": (!target.endpoint_id.is_local()).then(|| self.endpoint_label(&target.endpoint_id)),
             "boot_id": target.boot_id,
             "workspace_id": event.workspace_id,
             "workspace": workspace.map(|w| &w.label),
@@ -309,11 +294,7 @@ impl ClientShellState {
             "pane_id": target.pane_id,
             "preview": preview,
         });
-        Some(ClientShellNotificationEffect::Command {
-            program: program.to_owned(),
-            payload: payload.to_string().into_bytes(),
-            target,
-        })
+        Some((program.clone(), payload.to_string().into_bytes()))
     }
 
     pub(crate) fn notification_target_is_current(
@@ -325,15 +306,10 @@ impl ClientShellState {
             return true;
         };
         self.endpoint_is_online(endpoint_id)
-            && self
-                .endpoints
-                .iter()
-                .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
-                .and_then(|endpoint| endpoint.snapshot.as_deref())
-                .is_some_and(|snapshot| {
-                    snapshot.boot_id == *boot_id
-                        && snapshot.panes.iter().any(|pane| pane.pane_id == *pane_id)
-                })
+            && self.endpoint_snapshot(endpoint_id).is_some_and(|snapshot| {
+                snapshot.boot_id == *boot_id
+                    && snapshot.panes.iter().any(|pane| pane.pane_id == *pane_id)
+            })
     }
 
     pub(crate) fn activate_system_notification(
@@ -362,12 +338,7 @@ impl ClientShellState {
         if endpoint_id != &self.active_endpoint_id {
             return false;
         }
-        let Some(snapshot) = self
-            .endpoints
-            .iter()
-            .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
-            .and_then(|endpoint| endpoint.snapshot.as_deref())
-        else {
+        let Some(snapshot) = self.endpoint_snapshot(endpoint_id) else {
             return false;
         };
         if let Some(tab_id) = event.tab_id.as_deref() {
@@ -392,18 +363,12 @@ impl ClientShellState {
                 NotificationValidation::Current
             };
         };
-        let Some(agent) = self
-            .endpoints
-            .iter()
-            .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
-            .and_then(|endpoint| endpoint.snapshot.as_deref())
-            .and_then(|snapshot| {
-                snapshot
-                    .agents
-                    .iter()
-                    .find(|agent| agent.pane_id == pane_id)
-            })
-        else {
+        let Some(agent) = self.endpoint_snapshot(endpoint_id).and_then(|snapshot| {
+            snapshot
+                .agents
+                .iter()
+                .find(|agent| agent.pane_id == pane_id)
+        }) else {
             return NotificationValidation::AwaitingSnapshot;
         };
         match event.kind {
