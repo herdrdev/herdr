@@ -36,11 +36,7 @@ pub(crate) enum ClientEndpointFocusTarget {
     Workspace(String),
     Tab(String),
     Pane(String),
-    #[cfg(windows)]
-    Notification {
-        pane_id: String,
-        boot_id: String,
-    },
+    Notification { pane_id: String, boot_id: String },
 }
 
 impl ClientShellState {
@@ -260,11 +256,19 @@ impl ClientShellState {
             .map(|endpoint| endpoint.status)
     }
 
-    pub(crate) fn endpoint_has_snapshot(&self, endpoint_id: &ClientEndpointId) -> bool {
+    pub(super) fn endpoint_snapshot(
+        &self,
+        endpoint_id: &ClientEndpointId,
+    ) -> Option<&ClientShellSnapshot> {
         self.endpoints
             .iter()
-            .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
-            .is_some_and(|endpoint| endpoint.snapshot.is_some())
+            .find(|endpoint| &endpoint.endpoint_id == endpoint_id)?
+            .snapshot
+            .as_deref()
+    }
+
+    pub(crate) fn endpoint_has_snapshot(&self, endpoint_id: &ClientEndpointId) -> bool {
+        self.endpoint_snapshot(endpoint_id).is_some()
     }
 
     pub(crate) fn endpoint_is_online(&self, endpoint_id: &ClientEndpointId) -> bool {
@@ -273,11 +277,7 @@ impl ClientShellState {
     }
 
     pub(crate) fn endpoint_boot_id(&self, endpoint_id: &ClientEndpointId) -> Option<&str> {
-        self.endpoints
-            .iter()
-            .find(|endpoint| &endpoint.endpoint_id == endpoint_id)?
-            .snapshot
-            .as_deref()
+        self.endpoint_snapshot(endpoint_id)
             .map(|snapshot| snapshot.boot_id.as_str())
     }
 

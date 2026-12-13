@@ -198,6 +198,7 @@ fn parse_right_click_passthrough_modifier(value: &str) -> Option<Option<KeyModif
 #[derive(Debug, Clone)]
 pub struct ToastConfig {
     pub delivery: ToastDelivery,
+    pub system_command: Option<std::path::PathBuf>,
     pub delay_seconds: u64,
     pub herdr: HerdrToastConfig,
     pub clipboard: ClipboardToastConfig,
@@ -1250,6 +1251,7 @@ impl Default for ToastConfig {
     fn default() -> Self {
         Self {
             delivery: ToastDelivery::Off,
+            system_command: None,
             delay_seconds: 1,
             herdr: HerdrToastConfig::default(),
             clipboard: ClipboardToastConfig::default(),
@@ -1283,6 +1285,7 @@ impl<'de> Deserialize<'de> for ToastConfig {
         #[serde(default)]
         struct RawToastConfig {
             delivery: Option<ToastDelivery>,
+            system_command: Option<std::path::PathBuf>,
             enabled: Option<bool>,
             delay_seconds: Option<u64>,
             herdr: HerdrToastConfig,
@@ -1302,7 +1305,17 @@ impl<'de> Deserialize<'de> for ToastConfig {
                 "ui.toast.delay_seconds must be between 0 and {MAX_TOAST_DELAY_SECONDS}"
             )));
         }
+        if raw
+            .system_command
+            .as_ref()
+            .is_some_and(|path| !path.is_absolute())
+        {
+            return Err(de::Error::custom(
+                "ui.toast.system_command must be an absolute executable path",
+            ));
+        }
         Ok(Self {
+            system_command: raw.system_command,
             delivery,
             delay_seconds,
             herdr: raw.herdr,
@@ -1919,6 +1932,15 @@ delivery = "system"
 "#;
         let config: Config = toml::from_str(toml).unwrap();
         assert_eq!(config.ui.toast.delivery, ToastDelivery::System);
+    }
+
+    #[test]
+    fn toast_system_command_requires_an_absolute_path() {
+        let path = std::env::current_exe().unwrap();
+        let value = format!("[ui.toast]\nsystem_command = '{}'", path.display());
+        let config: Config = toml::from_str(&value).unwrap();
+        assert_eq!(config.ui.toast.system_command, Some(path));
+        assert!(toml::from_str::<Config>("[ui.toast]\nsystem_command = 'notify'").is_err());
     }
 
     #[test]

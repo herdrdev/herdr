@@ -373,6 +373,8 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # system = ask the OS notification service directly
 # delivery = "off"
 # delay_seconds = 1
+# Optional local executable for agent events with system delivery. Receives JSON on stdin.
+# system_command = "/absolute/path/to/notifier"
 
 [ui.toast.herdr]
 # position = "bottom-right"
