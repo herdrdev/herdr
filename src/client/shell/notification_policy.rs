@@ -229,16 +229,14 @@ impl ClientShellState {
                     });
                 }
                 crate::config::ToastDelivery::System if !suppress_external => {
+                    if let Some(program) = &self.config.toast_system_command {
+                        if let Some(effect) = self.notification_command(&pending, program) {
+                            effects.push(effect);
+                            continue;
+                        }
+                    }
                     #[cfg(windows)]
-                    let target = pending.event.pane_id.as_ref().and_then(|pane_id| {
-                        self.endpoint_boot_id(&pending.endpoint_id).map(|boot_id| {
-                            ClientSystemNotificationTarget {
-                                endpoint_id: pending.endpoint_id.clone(),
-                                boot_id: boot_id.to_owned(),
-                                pane_id: pane_id.clone(),
-                            }
-                        })
-                    });
+                    let target = self.notification_target(&pending);
                     effects.push(ClientShellNotificationEffect::System {
                         title: pending.event.title,
                         body: pending.event.body,
@@ -252,7 +250,72 @@ impl ClientShellState {
         (effects, repaint)
     }
 
-    #[cfg(windows)]
+    fn notification_target(
+        &self,
+        pending: &ClientPendingNotification,
+    ) -> Option<ClientSystemNotificationTarget> {
+        Some(ClientSystemNotificationTarget {
+            endpoint_id: pending.endpoint_id.clone(),
+            boot_id: self.endpoint_boot_id(&pending.endpoint_id)?.to_owned(),
+            pane_id: pending.event.pane_id.clone()?,
+        })
+    }
+
+    fn notification_command(
+        &self,
+        pending: &ClientPendingNotification,
+        program: &std::path::Path,
+    ) -> Option<ClientShellNotificationEffect> {
+        let event = &pending.event;
+        let (kind, token) = match event.kind {
+            SemanticNotificationKind::Finished => ("finished", "notification_finished"),
+            SemanticNotificationKind::NeedsAttention => ("needs_attention", "notification_request"),
+            _ => return None,
+        };
+        let target = self.notification_target(pending)?;
+        let endpoint = self
+            .endpoints
+            .iter()
+            .find(|e| e.endpoint_id == target.endpoint_id)?;
+        let snapshot = endpoint.snapshot.as_ref()?;
+        // Never forward the terminal buffer or unrelated pane metadata.
+        let preview = snapshot
+            .agents
+            .iter()
+            .find(|a| a.pane_id == target.pane_id && a.agent == event.agent)
+            .and_then(|a| a.tokens.iter().find(|(name, _)| name == token))
+            .map(|(_, value)| value);
+        let workspace = snapshot
+            .workspaces
+            .iter()
+            .find(|w| Some(&w.workspace_id) == event.workspace_id.as_ref());
+        let tab = snapshot
+            .tabs
+            .iter()
+            .find(|t| Some(&t.tab_id) == event.tab_id.as_ref());
+        let payload = serde_json::json!({
+            "version": 1,
+            "kind": kind,
+            "agent": event.agent,
+            "title": event.title,
+            "body": event.body,
+            "endpoint": target.endpoint_id.storage_key(),
+            "machine": (!target.endpoint_id.is_local()).then_some(&endpoint.label),
+            "boot_id": target.boot_id,
+            "workspace_id": event.workspace_id,
+            "workspace": workspace.map(|w| &w.label),
+            "tab_id": event.tab_id,
+            "tab": tab.map(|t| &t.label),
+            "pane_id": target.pane_id,
+            "preview": preview,
+        });
+        Some(ClientShellNotificationEffect::Command {
+            program: program.to_owned(),
+            payload: payload.to_string().into_bytes(),
+            target,
+        })
+    }
+
     pub(crate) fn notification_target_is_current(
         &self,
         endpoint_id: &ClientEndpointId,
@@ -273,7 +336,6 @@ impl ClientShellState {
                 })
     }
 
-    #[cfg(windows)]
     pub(crate) fn activate_system_notification(
         &mut self,
         target: ClientSystemNotificationTarget,

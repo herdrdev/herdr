@@ -49,10 +49,34 @@ fn show_untargeted_system_notification(title: &str, body: Option<&str>) -> io::R
     })
 }
 
+// A notifier can remain open until the user acts. Keep it off the input
+// loop and bound the number of children even if the helper never exits.
+async fn run_notification_command(program: &std::path::Path, payload: &[u8]) -> io::Result<bool> {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
+
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(32);
+    let _slot = SLOTS.try_acquire().map_err(io::Error::other)?;
+    let mut child = tokio::process::Command::new(program)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut stdin = child.stdin.take().expect("piped notification stdin");
+    stdin.write_all(payload).await?;
+    drop(stdin);
+    match child.wait().await?.code() {
+        Some(0) => Ok(false),
+        Some(10) => Ok(true),
+        _ => Err(io::Error::other("notification command failed")),
+    }
+}
+
 pub(super) fn handle_shell_notification_effects(
     effects: Vec<shell::ClientShellNotificationEffect>,
     sound_config: &crate::config::SoundConfig,
-    #[cfg(windows)] event_tx: &tokio::sync::mpsc::Sender<super::events::ClientLoopEvent>,
+    event_tx: &tokio::sync::mpsc::Sender<super::events::ClientLoopEvent>,
 ) {
     for effect in effects {
         match effect {
@@ -67,6 +91,26 @@ pub(super) fn handle_shell_notification_effects(
                 {
                     warn!(err = %err, "failed to emit terminal notification");
                 }
+            }
+            shell::ClientShellNotificationEffect::Command {
+                program,
+                payload,
+                target,
+            } => {
+                let event_tx = event_tx.clone();
+                tokio::spawn(async move {
+                    match run_notification_command(&program, &payload).await {
+                        Ok(true) => {
+                            let _ = event_tx
+                                .send(super::events::ClientLoopEvent::NotificationActivated(
+                                    target,
+                                ))
+                                .await;
+                        }
+                        Ok(false) => {}
+                        Err(err) => warn!(%err, "could not deliver agent notification"),
+                    }
+                });
             }
             shell::ClientShellNotificationEffect::System {
                 title,
@@ -191,6 +235,39 @@ pub(super) fn sound_from_notify_message(message: &str) -> Option<crate::sound::S
         "agent attention" => Some(crate::sound::Sound::Request),
         _ => None,
     }
+}
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn notification_command_reads_stdin_and_distinguishes_click_from_dismissal() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("herdr-notifier-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let program = dir.join("test notifier");
+    std::fs::write(
+        &program,
+        r#"#!/bin/sh
+test "$#" = 0 || exit 1
+case "$(cat)" in
+  '{"preview":"$HOME & <text>"}') exit 10 ;;
+  '{}') exit 0 ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(
+        run_notification_command(&program, br#"{"preview":"$HOME & <text>"}"#)
+            .await
+            .unwrap()
+    );
+    assert!(!run_notification_command(&program, b"{}").await.unwrap());
+    assert!(run_notification_command(&program, b"unexpected")
+        .await
+        .is_err());
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[cfg(all(test, windows))]

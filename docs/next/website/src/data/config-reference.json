@@ -1115,6 +1115,12 @@
           ]
         },
         {
+          "key": "ui.toast.system_command",
+          "type": "string",
+          "default": "unset",
+          "description": "Absolute path to a local executable that handles agent events for system delivery. Receives JSON on stdin. Exit 10 to focus the originating pane or 0 to dismiss."
+        },
+        {
           "key": "ui.toast.delay_seconds",
           "type": "integer",
           "default": "1",

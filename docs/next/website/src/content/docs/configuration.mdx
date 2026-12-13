@@ -498,6 +498,48 @@ On macOS, `system` tries `terminal-notifier` first and falls back to `/usr/bin/o
 
 On Windows, `system` notifications remain in Notification Center. Clicking one selects its originating pane in the running Herdr client and brings its terminal window forward when Windows exposes that window. A click cannot reopen a closed client or select a pane from a restarted server. Windows Terminal can bring the owning window forward, but cannot reliably select a different outer terminal tab.
 
+### External agent notifications
+
+To send agent notifications to your own desktop notifier, configure the executable on the client where you want the popup. Use an absolute path without arguments.
+
+```toml
+[ui.toast]
+delivery = "system"
+system_command = "/usr/local/bin/my-notifier"
+```
+
+Herdr starts the program once for each eligible agent notification, including those from saved SSH machines. It writes one JSON object to standard input and closes the pipe. Treat the values as untrusted display text. A typical event looks like this:
+
+```json
+{
+  "version": 1,
+  "kind": "needs_attention",
+  "agent": "claude",
+  "title": "claude needs attention",
+  "body": "site · 1 · build",
+  "endpoint": "local",
+  "machine": null,
+  "boot_id": "example-boot",
+  "workspace_id": "w1",
+  "workspace": "site",
+  "tab_id": "w1:t2",
+  "tab": "build",
+  "pane_id": "w1:p2",
+  "preview": "Which port should I use?"
+}
+```
+
+Use the IDs for identity. Labels can repeat. For SSH, `endpoint` contains the saved profile ID prefixed with `ssh:` and `machine` is its display label. The notifier can exit with status 0 on dismissal or 10 on click. On a click, the running client selects the original machine and pane if the server still has the same boot ID and the pane exists. On Unix the notifier handles bringing the terminal window forward.
+
+The optional `preview` comes from the originating agent's pane metadata at delivery time. A hook can publish up to 80 characters with a short expiry. Use `notification_request` for `needs_attention` or `notification_finished` for `finished`. Only publish text suitable for a desktop notification, since metadata is also visible to other clients.
+
+```bash
+herdr pane report-metadata "$HERDR_PANE_ID" --source my-agent --ttl-ms 10000 \
+  --token "notification_request=Which port should I use?"
+```
+
+Without a matching token the preview is `null`. Herdr does not read terminal output or conversation logs for this field. Custom notifications and update notices keep using the normal system notifier.
+
 ## Sound
 
 Sound notifications play through the local Herdr client. Custom sounds must be mp3 files; Herdr resolves relative paths from the config file's directory.

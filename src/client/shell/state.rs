@@ -27,6 +27,7 @@ pub(crate) struct ClientShellConfig {
     pub(super) status_indicators: crate::config::StatusIndicatorStyle,
     pub(super) sound_enabled: bool,
     pub(super) toast_delivery: crate::config::ToastDelivery,
+    pub(super) toast_system_command: Option<std::path::PathBuf>,
     pub(super) toast_delay_seconds: u64,
     pub(super) toast_position: crate::config::ToastHerdrPosition,
     pub(super) copy_on_select: bool,
@@ -720,6 +721,11 @@ pub(crate) enum ClientShellNotificationEffect {
         title: String,
         body: Option<String>,
     },
+    Command {
+        program: std::path::PathBuf,
+        payload: Vec<u8>,
+        target: ClientSystemNotificationTarget,
+    },
     System {
         title: String,
         body: Option<String>,
@@ -728,7 +734,6 @@ pub(crate) enum ClientShellNotificationEffect {
     },
 }
 
-#[cfg(windows)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ClientSystemNotificationTarget {
     pub(crate) endpoint_id: ClientEndpointId,
