@@ -318,6 +318,11 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Desktop tab row placement: "top" or "bottom".
 # tab_bar_position = "top"
 
+# Wrap desktop tabs onto up to this many rows. When even that is not enough,
+# the tab row falls back to a single horizontally scrolling row.
+# 0 wraps without a row limit (like "multi-line tabs" in other editors).
+# tab_bar_max_rows = 1
+
 # Ordered status entries at the right edge of the desktop tab bar.
 # Supported types: zoom, hostname, datetime, text, and command.
 # Hostname, datetime, and command entries resolve on the Herdr server.
