@@ -62,6 +62,11 @@ impl App {
                 continue;
             };
             let change = terminal.set_terminal_title(title);
+            if change.raw_changed {
+                if let Some(titles) = self.codex_titles.as_mut() {
+                    titles.observe(pane_id, terminal.terminal_title.as_deref());
+                }
+            }
             changes.raw_changed |= change.raw_changed;
             changes.stripped_changed |= change.stripped_changed;
             if change.stripped_changed {

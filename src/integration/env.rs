@@ -29,6 +29,24 @@ pub(crate) const OPENCODE_CONFIG_DIR_ENV_VAR: &str = "OPENCODE_CONFIG_DIR";
 pub(crate) fn apply_pane_base_env(cmd: &mut CommandBuilder) {
     cmd.env(crate::api::SOCKET_PATH_ENV_VAR, crate::api::socket_path());
     if let Ok(executable) = crate::platform::launch_executable() {
+        // On Windows portable-pty rebuilds PATH from the registry. Reapply
+        // the optional launcher's pane-local shim after that merge.
+        if std::env::var_os("HERDR_CODEX_ORIGINAL").is_some()
+            && std::env::var("HERDR_CODEX_TITLE_BINDING").as_deref() == Ok("1")
+        {
+            if let Some(dir) = executable.parent() {
+                let bin = dir.join("bin");
+                if bin.join("codex.cmd").is_file() {
+                    let search_path = cmd.get_env("PATH").unwrap_or_default();
+                    let dirs = [bin, dir.to_owned()]
+                        .into_iter()
+                        .chain(std::env::split_paths(search_path));
+                    if let Ok(path) = std::env::join_paths(dirs) {
+                        cmd.env("PATH", path);
+                    }
+                }
+            }
+        }
         cmd.env("HERDR_BIN_PATH", executable);
     }
 }

@@ -1556,6 +1556,13 @@ impl App {
         id: String,
         params: PaneReportAgentParams,
     ) -> String {
+        if self.codex_titles.is_some() && params.source == "herdr:codex" {
+            return encode_error(
+                id,
+                "codex_title_binding",
+                "Codex session identity is managed by this pane's terminal title",
+            );
+        }
         let Some((ws_idx, pane_id)) = self.parse_pane_id(&params.pane_id) else {
             return pane_not_found(id, &params.pane_id);
         };
@@ -1601,6 +1608,15 @@ impl App {
         id: String,
         params: PaneReportAgentSessionParams,
     ) -> String {
+        // A shared Codex server can run every SessionStart hook with the
+        // *first* pane's environment. Only the client title is pane-local.
+        if self.codex_titles.is_some() && params.source == "herdr:codex" {
+            return encode_error(
+                id,
+                "codex_title_binding",
+                "Codex session identity is managed by this pane's terminal title",
+            );
+        }
         let Some((ws_idx, pane_id)) = self.parse_pane_id(&params.pane_id) else {
             return pane_not_found(id, &params.pane_id);
         };

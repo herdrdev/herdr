@@ -1595,6 +1595,35 @@ impl TerminalState {
         self.persisted_agent_session = Some(session);
     }
 
+    /// The client-local title is independent of daemon hook ordering.
+    /// A stale explicit resume argv would otherwise override the new ID on restore.
+    pub(crate) fn bind_codex_title(
+        &mut self,
+        session_ref: crate::agent_resume::AgentSessionRef,
+    ) -> bool {
+        let source = "herdr:codex";
+        let agent = "codex";
+        let previous = self.reported_resume_revision();
+        self.forget_reported_resume_of(source, agent);
+        let changed = !self.persisted_agent_session.as_ref().is_some_and(|saved| {
+            saved.agent == agent && saved.source == source && saved.session_ref == session_ref
+        });
+        if changed {
+            self.reconcile_agent_name_owner(agent, Some(&session_ref));
+            self.set_persisted_agent_session(crate::agent_resume::PersistedAgentSession {
+                source: source.into(),
+                agent: agent.into(),
+                session_ref,
+            });
+        }
+        self.managed_agent_launch_session = None;
+        if changed || previous != self.reported_resume_revision() {
+            self.revision = self.revision.wrapping_add(1);
+            return true;
+        }
+        false
+    }
+
     pub fn set_managed_agent_launch_session(
         &mut self,
         session: crate::agent_resume::PersistedAgentSession,
