@@ -930,11 +930,13 @@ impl ClientShellState {
                 Some(Method::PaneFocus(PaneTarget { pane_id }))
             }
             KeybindAction::NextAttentionAgent => {
-                let waiting = super::agent_sidebar::attention_agent_pane_ids(snapshot);
-                let current = waiting.iter().position(|pane_id| {
-                    Some(pane_id.as_str()) == snapshot.focused_pane_id.as_deref()
+                let waiting = super::aggregate_navigation::attention_agent_targets(&self.endpoints);
+                let current = waiting.iter().position(|target| {
+                    Some(target.pane_id.as_str()) == snapshot.focused_pane_id.as_deref()
                 });
-                let pane_id = waiting[next_attention_index(waiting.len(), current)?].clone();
+                let pane_id = waiting[next_attention_index(waiting.len(), current)?]
+                    .pane_id
+                    .clone();
                 if !self
                     .hits
                     .agents

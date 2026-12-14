@@ -221,12 +221,8 @@ fn needs_attention(status: crate::api::schema::AgentStatus) -> bool {
 /// from the first one when the focused pane is not among them. Returns `None`
 /// when no other agent is waiting.
 fn next_attention_index(len: usize, current: Option<usize>) -> Option<usize> {
-    match current {
-        _ if len == 0 => None,
-        Some(_) if len == 1 => None,
-        Some(current) => Some((current + 1) % len),
-        None => Some(0),
-    }
+    let next = current.map_or(0, |current| (current + 1) % len.max(1));
+    (len > 0 && Some(next) != current).then_some(next)
 }
 
 fn status_text(status: crate::api::schema::AgentStatus) -> &'static str {
