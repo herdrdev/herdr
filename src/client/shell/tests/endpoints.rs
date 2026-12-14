@@ -715,7 +715,8 @@ fn set_endpoint_agents(
 }
 
 /// The attention binding visits waiting agents on every machine, blocked before
-/// done and longest waiting first, wherever the agent panel would place them.
+/// done and in the order they started waiting, wherever the agent panel would
+/// place them.
 #[test]
 fn next_attention_agent_steps_through_waiting_agents_across_machines() {
     use crate::input::KeybindAction;
@@ -804,6 +805,43 @@ fn next_attention_agent_steps_through_waiting_agents_across_machines() {
         &[("pane_1", AgentStatus::Idle, 1)],
     );
     assert_eq!(next_target(&mut state), None);
+}
+
+/// Without saved machines the attention binding still skips agents that are not
+/// waiting and starts with the one blocked first, whatever the panel order.
+#[test]
+fn next_attention_agent_focuses_the_first_blocked_agent_on_one_machine() {
+    let next_target = |focused: &str| {
+        let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+        state.set_snapshot(Box::new(snapshot()));
+        set_endpoint_agents(
+            &mut state,
+            &ClientEndpointId::Local,
+            focused,
+            &[
+                ("pane_1", AgentStatus::Working, 1),
+                ("pane_2", AgentStatus::Blocked, 5),
+                ("pane_3", AgentStatus::Idle, 2),
+                ("pane_4", AgentStatus::Blocked, 3),
+            ],
+        );
+        let mut outcome = ClientShellInput::default();
+        state.record_binding(
+            crate::input::KeybindMatch::Action(crate::input::KeybindAction::NextAttentionAgent),
+            &mut outcome,
+        );
+        match &outcome.actions[..] {
+            [ClientShellAction::Endpoint { request, .. }] => match &request.method {
+                crate::api::schema::Method::PaneFocus(target) => target.pane_id.clone(),
+                method => panic!("unexpected method: {method:?}"),
+            },
+            actions => panic!("unexpected actions: {actions:?}"),
+        }
+    };
+
+    assert_eq!(next_target("pane_1"), "pane_4");
+    assert_eq!(next_target("pane_4"), "pane_2");
+    assert_eq!(next_target("pane_2"), "pane_4");
 }
 
 #[test]

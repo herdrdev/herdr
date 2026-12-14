@@ -629,7 +629,7 @@
           "key": "keys.next_attention_agent",
           "type": "keybinding",
           "default": "unset",
-          "description": "Focus the next agent needing attention: blocked agents first, then done agents, longest waiting first. Unset by default."
+          "description": "Focus the next agent needing attention: blocked agents first, then done agents. Unset by default."
         },
         {
           "key": "keys.focus_agent",

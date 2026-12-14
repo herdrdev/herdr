@@ -276,8 +276,9 @@ pub(super) fn online_agent_targets(
 }
 
 /// Agents needing attention on every online endpoint: blocked before done,
-/// longest waiting first. Independent of the agent panel sort and agent view,
-/// so the binding reaches a waiting agent the panel currently hides.
+/// each in the order this client saw them start waiting. Independent of the
+/// agent panel sort and agent view, so the binding reaches a waiting agent the
+/// panel currently hides.
 pub(super) fn attention_agent_targets(
     endpoints: &[ClientShellEndpoint],
 ) -> Vec<AggregateAgentTarget> {
@@ -288,7 +289,10 @@ pub(super) fn attention_agent_targets(
                 .snapshot
                 .agents
                 .iter()
-                .filter(|agent| needs_attention(agent.agent_status))
+                .filter(|agent| {
+                    use crate::api::schema::AgentStatus;
+                    matches!(agent.agent_status, AgentStatus::Blocked | AgentStatus::Done)
+                })
                 .map(move |agent| {
                     let recency = endpoint
                         .agent_recency

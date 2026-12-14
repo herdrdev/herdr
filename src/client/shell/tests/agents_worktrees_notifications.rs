@@ -958,56 +958,6 @@ fn active_agent_view_controls_sidebar_order_and_focus_indices() {
     ));
 }
 
-/// Without saved machines the attention binding still skips agents that are not
-/// waiting and starts with the one blocked longest, whatever the panel order.
-#[test]
-fn next_attention_agent_focuses_the_longest_blocked_agent() {
-    let agent = |pane_id: &str, status, state_change_seq, focused| ClientShellAgent {
-        pane_id: pane_id.into(),
-        workspace_id: "ws_1".into(),
-        tab_id: "tab_1".into(),
-        name: Some(pane_id.into()),
-        display_agent: None,
-        agent: Some("pi".into()),
-        title: None,
-        terminal_title: None,
-        terminal_title_stripped: None,
-        agent_status: status,
-        state_change_seq,
-        state_labels: Vec::new(),
-        tokens: Vec::new(),
-        focused,
-    };
-    let next_target = |focused: &str| {
-        let mut projected = snapshot();
-        projected.agents = vec![
-            agent("pane_1", AgentStatus::Working, 1, focused == "pane_1"),
-            agent("pane_2", AgentStatus::Blocked, 5, focused == "pane_2"),
-            agent("pane_3", AgentStatus::Idle, 2, false),
-            agent("pane_4", AgentStatus::Blocked, 3, focused == "pane_4"),
-        ];
-        projected.focused_pane_id = Some(focused.into());
-        let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
-        state.set_snapshot(Box::new(projected));
-        let mut outcome = ClientShellInput::default();
-        state.record_binding(
-            crate::input::KeybindMatch::Action(crate::input::KeybindAction::NextAttentionAgent),
-            &mut outcome,
-        );
-        match &outcome.actions[..] {
-            [ClientShellAction::Endpoint { request, .. }] => match &request.method {
-                crate::api::schema::Method::PaneFocus(target) => target.pane_id.clone(),
-                method => panic!("unexpected method: {method:?}"),
-            },
-            actions => panic!("unexpected actions: {actions:?}"),
-        }
-    };
-
-    assert_eq!(next_target("pane_1"), "pane_4");
-    assert_eq!(next_target("pane_4"), "pane_2");
-    assert_eq!(next_target("pane_2"), "pane_4");
-}
-
 #[test]
 fn agent_sort_toggle_is_client_local_and_persists_per_endpoint() {
     let path = std::env::temp_dir().join(format!(

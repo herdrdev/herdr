@@ -186,27 +186,15 @@ impl ClientShellState {
                 return true;
             }
             let next = match action {
-                KeybindAction::NextAttentionAgent => {
-                    let focused = self
-                        .snapshot
-                        .as_deref()
-                        .and_then(|snapshot| snapshot.focused_pane_id.as_deref());
-                    let current = agents.iter().position(|target| {
-                        target.endpoint_id == self.active_endpoint_id
-                            && Some(target.pane_id.as_str()) == focused
-                    });
-                    let Some(next) = next_attention_index(agents.len(), current) else {
-                        return true;
-                    };
-                    next
-                }
                 KeybindAction::FocusAgent(index) => {
                     if index >= agents.len() {
                         return true;
                     }
                     index
                 }
-                KeybindAction::PreviousAgent | KeybindAction::NextAgent => {
+                KeybindAction::PreviousAgent
+                | KeybindAction::NextAgent
+                | KeybindAction::NextAttentionAgent => {
                     let focused = self
                         .snapshot
                         .as_deref()
@@ -216,6 +204,12 @@ impl ClientShellState {
                             && Some(target.pane_id.as_str()) == focused
                     });
                     match (current, action) {
+                        (_, KeybindAction::NextAttentionAgent) => {
+                            match next_attention_index(agents.len(), current) {
+                                Some(next) => next,
+                                None => return true,
+                            }
+                        }
                         (Some(index), KeybindAction::PreviousAgent) => {
                             (index + agents.len() - 1) % agents.len()
                         }

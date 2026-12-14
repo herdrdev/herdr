@@ -383,7 +383,7 @@ pub struct KeysConfig {
     pub previous_agent: BindingConfig,
     /// Focus the next agent shown in the agent panel. Unset by default.
     pub next_agent: BindingConfig,
-    /// Focus the next agent needing attention: blocked agents first, then done agents, longest waiting first. Unset by default.
+    /// Focus the next agent needing attention: blocked agents first, then done agents. Unset by default.
     pub next_attention_agent: BindingConfig,
     /// Focus an agent by index 1-9. Unset by default.
     pub focus_agent: BindingConfig,
