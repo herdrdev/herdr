@@ -1009,7 +1009,7 @@
           "key": "ui.tab_bar_max_rows",
           "type": "integer",
           "default": "1",
-          "description": "Wrap desktop tabs onto up to this many rows before falling back to horizontal scrolling."
+          "description": "Wrap desktop tabs onto up to this many rows before falling back to horizontal scrolling. 0 means no limit."
         },
         {
           "key": "ui.tab_bar_position",

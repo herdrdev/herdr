@@ -984,7 +984,7 @@ pub struct UiConfig {
     pub hide_tab_bar_when_single_tab: bool,
     /// Desktop tab row placement. Default: top.
     pub tab_bar_position: TabBarPositionConfig,
-    /// Maximum desktop tab rows before tabs scroll horizontally instead of wrapping. Default: 1.
+    /// Maximum desktop tab rows before tabs scroll horizontally instead of wrapping. 0 means no limit. Default: 1.
     pub tab_bar_max_rows: u16,
     /// Ordered entries shown at the right edge of the desktop tab row. Empty by default.
     pub tab_bar_right: Vec<TabBarRightEntryConfig>,

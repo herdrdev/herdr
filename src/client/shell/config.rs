@@ -444,14 +444,20 @@ impl ClientShellConfig {
         let show_tab_bar = rows > 1 && !(self.hide_tab_bar_when_single_tab && tab_count == 1);
         // Wrapping only kicks in when every tab fits within the configured rows;
         // otherwise the single scrolling row stays in charge.
-        let wrapped = if self.tab_bar_max_rows > 1 {
+        // `tab_bar_max_rows = 0` means no limit: always wrap.
+        let max_rows = if self.tab_bar_max_rows == 0 {
+            u16::MAX
+        } else {
+            self.tab_bar_max_rows
+        };
+        let wrapped = if max_rows > 1 {
             wrapped_tab_rows(main.width)
         } else {
             1
         };
         let tab_height = if !show_tab_bar {
             0
-        } else if wrapped <= self.tab_bar_max_rows {
+        } else if wrapped <= max_rows {
             wrapped.clamp(1, rows.saturating_sub(1).max(1))
         } else {
             1

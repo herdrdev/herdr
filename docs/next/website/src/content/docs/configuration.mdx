@@ -315,7 +315,7 @@ The sidebar is the main Herdr dashboard. Search `ui.` in the [Config reference](
 
 Set `tab_bar_position = "bottom"` under `[ui]` to place the desktop tab row below the terminal panes. Prefix, Navigate, Copy, and Resize mode bars temporarily replace the bottom tab row while active. The default is `"top"`.
 
-Set `tab_bar_max_rows` under `[ui]` to let tabs wrap onto extra rows instead of scrolling horizontally. With `tab_bar_max_rows = 3`, the tab bar grows to two or three rows as tabs are added, and falls back to one horizontally scrolling row only when three rows are not enough. The default is `1`.
+Set `tab_bar_max_rows` under `[ui]` to let tabs wrap onto extra rows instead of scrolling horizontally. With `tab_bar_max_rows = 3`, the tab bar grows to two or three rows as tabs are added, and falls back to one horizontally scrolling row only when three rows are not enough. Set it to `0` to wrap without a row limit. The default is `1`.
 
 Configure an ordered tmux-style status area at the right edge of the tab row:
 

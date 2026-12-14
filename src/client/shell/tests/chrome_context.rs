@@ -99,6 +99,13 @@ fn tab_bar_wraps_onto_extra_rows_up_to_the_configured_limit() {
     state.compose(80, 20).expect("scrolling fallback");
     assert_eq!(state.layout(80, 20).tab_bar.height, 1);
     assert!(state.hits.tab_scroll_right.width > 0);
+
+    // 0 removes the limit: all 16 tabs and the new-tab button wrap instead.
+    state.config.tab_bar_max_rows = 0;
+    state.compose(80, 20).expect("unlimited wrap");
+    assert_eq!(state.layout(80, 20).tab_bar.height, 3);
+    assert_eq!(state.hits.tabs.len(), 16);
+    assert!(state.hits.tab_scroll_right.is_empty());
 }
 
 #[test]
