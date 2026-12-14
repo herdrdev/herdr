@@ -211,6 +211,24 @@ fn status_priority(status: crate::api::schema::AgentStatus) -> u8 {
     }
 }
 
+/// Blocked and done agents have stopped and are waiting on the user.
+fn needs_attention(status: crate::api::schema::AgentStatus) -> bool {
+    use crate::api::schema::AgentStatus;
+    matches!(status, AgentStatus::Blocked | AgentStatus::Done)
+}
+
+/// Steps through the agents needing attention, wrapping at the end, and starts
+/// from the first one when the focused pane is not among them. Returns `None`
+/// when no other agent is waiting.
+fn next_attention_index(len: usize, current: Option<usize>) -> Option<usize> {
+    match current {
+        _ if len == 0 => None,
+        Some(_) if len == 1 => None,
+        Some(current) => Some((current + 1) % len),
+        None => Some(0),
+    }
+}
+
 fn status_text(status: crate::api::schema::AgentStatus) -> &'static str {
     use crate::api::schema::AgentStatus;
     match status {

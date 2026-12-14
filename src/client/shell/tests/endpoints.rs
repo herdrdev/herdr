@@ -679,6 +679,133 @@ fn agent_navigation_reveals_target_using_destination_sort() {
         .any(|(_, endpoint, pane)| { endpoint == &remote && pane == "pane_8" }));
 }
 
+fn set_endpoint_agents(
+    state: &mut ClientShellState,
+    endpoint_id: &ClientEndpointId,
+    focused: &str,
+    agents: &[(&str, AgentStatus, u64)],
+) {
+    let mut projection = state
+        .endpoints
+        .iter()
+        .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
+        .unwrap()
+        .snapshot
+        .clone()
+        .unwrap();
+    projection.agents = agents
+        .iter()
+        .map(|(pane_id, status, state_change_seq)| ClientShellAgent {
+            pane_id: (*pane_id).into(),
+            focused: *pane_id == focused,
+            ..agent(pane_id, *status, *state_change_seq)
+        })
+        .collect();
+    projection.panes = projection
+        .agents
+        .iter()
+        .map(|agent| ClientShellPane {
+            pane_id: agent.pane_id.clone(),
+            focused: agent.focused,
+            ..projection.panes[0].clone()
+        })
+        .collect();
+    projection.focused_pane_id = Some(focused.into());
+    state.set_endpoint_snapshot(endpoint_id, projection);
+}
+
+/// The attention binding visits waiting agents on every machine, blocked before
+/// done and longest waiting first, wherever the agent panel would place them.
+#[test]
+fn next_attention_agent_steps_through_waiting_agents_across_machines() {
+    use crate::input::KeybindAction;
+
+    let (mut state, remote) = state_with_remote();
+    let local = ClientEndpointId::Local;
+    set_endpoint_agents(
+        &mut state,
+        &local,
+        "pane_1",
+        &[
+            ("pane_1", AgentStatus::Working, 1),
+            ("pane_2", AgentStatus::Working, 1),
+            ("pane_3", AgentStatus::Blocked, 1),
+        ],
+    );
+    set_endpoint_agents(
+        &mut state,
+        &remote,
+        "pane_1",
+        &[
+            ("pane_1", AgentStatus::Idle, 1),
+            ("pane_2", AgentStatus::Blocked, 1),
+        ],
+    );
+    // Finishing in the background leaves local pane_2 done until it is viewed.
+    let local_agents = [
+        ("pane_1", AgentStatus::Working, 1),
+        ("pane_2", AgentStatus::Idle, 2),
+        ("pane_3", AgentStatus::Blocked, 1),
+    ];
+    set_endpoint_agents(&mut state, &local, "pane_1", &local_agents);
+
+    let waiting = super::super::aggregate_navigation::attention_agent_targets(&state.endpoints)
+        .into_iter()
+        .map(|target| (target.endpoint_id, target.pane_id))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        waiting,
+        vec![
+            (local.clone(), "pane_3".to_owned()),
+            (remote.clone(), "pane_2".to_owned()),
+            (local.clone(), "pane_2".to_owned()),
+        ]
+    );
+
+    let next_target = |state: &mut ClientShellState| {
+        let mut outcome = ClientShellInput::default();
+        assert!(state.handle_endpoint_navigation(KeybindAction::NextAttentionAgent, &mut outcome));
+        match &outcome.actions[..] {
+            [ClientShellAction::ActivateEndpoint {
+                endpoint_id,
+                target: Some(ClientEndpointFocusTarget::Pane(pane_id)),
+            }] => Some((endpoint_id.clone(), pane_id.clone())),
+            [] => None,
+            actions => panic!("unexpected navigation actions: {actions:?}"),
+        }
+    };
+
+    // From an agent that is not waiting, the longest-blocked agent comes first.
+    assert_eq!(
+        next_target(&mut state),
+        Some((local.clone(), "pane_3".to_owned()))
+    );
+    // A blocked agent stays waiting while focused, so the binding moves past it.
+    set_endpoint_agents(&mut state, &local, "pane_3", &local_agents);
+    assert_eq!(
+        next_target(&mut state),
+        Some((remote.clone(), "pane_2".to_owned()))
+    );
+
+    // The only waiting agent is already focused: there is nowhere to go.
+    set_endpoint_agents(
+        &mut state,
+        &local,
+        "pane_3",
+        &[
+            ("pane_1", AgentStatus::Working, 1),
+            ("pane_3", AgentStatus::Blocked, 1),
+        ],
+    );
+    set_endpoint_agents(
+        &mut state,
+        &remote,
+        "pane_1",
+        &[("pane_1", AgentStatus::Idle, 1)],
+    );
+    assert_eq!(next_target(&mut state), None);
+}
+
 #[test]
 fn agent_navigation_reveal_is_cancelled_by_another_selection() {
     for select_pane in [false, true] {

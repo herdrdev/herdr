@@ -168,17 +168,38 @@ impl ClientShellState {
         }
         if matches!(
             action,
-            KeybindAction::PreviousAgent | KeybindAction::NextAgent | KeybindAction::FocusAgent(_)
+            KeybindAction::PreviousAgent
+                | KeybindAction::NextAgent
+                | KeybindAction::NextAttentionAgent
+                | KeybindAction::FocusAgent(_)
         ) {
-            let agents = super::aggregate_navigation::online_agent_targets(
-                &self.endpoints,
-                &self.active_endpoint_id,
-                self.config.agent_panel_sort,
-            );
+            let agents = if action == KeybindAction::NextAttentionAgent {
+                super::aggregate_navigation::attention_agent_targets(&self.endpoints)
+            } else {
+                super::aggregate_navigation::online_agent_targets(
+                    &self.endpoints,
+                    &self.active_endpoint_id,
+                    self.config.agent_panel_sort,
+                )
+            };
             if agents.is_empty() {
                 return true;
             }
             let next = match action {
+                KeybindAction::NextAttentionAgent => {
+                    let focused = self
+                        .snapshot
+                        .as_deref()
+                        .and_then(|snapshot| snapshot.focused_pane_id.as_deref());
+                    let current = agents.iter().position(|target| {
+                        target.endpoint_id == self.active_endpoint_id
+                            && Some(target.pane_id.as_str()) == focused
+                    });
+                    let Some(next) = next_attention_index(agents.len(), current) else {
+                        return true;
+                    };
+                    next
+                }
                 KeybindAction::FocusAgent(index) => {
                     if index >= agents.len() {
                         return true;

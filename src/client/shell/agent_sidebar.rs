@@ -49,6 +49,26 @@ pub(super) fn ordered_agent_pane_ids(
         .collect()
 }
 
+/// Agents needing attention in one snapshot: blocked before done, longest
+/// waiting first. Independent of the agent panel sort and agent view.
+pub(super) fn attention_agent_pane_ids(snapshot: &ClientShellSnapshot) -> Vec<String> {
+    let mut agents = snapshot
+        .agents
+        .iter()
+        .filter(|agent| needs_attention(agent.agent_status))
+        .collect::<Vec<_>>();
+    agents.sort_by_key(|agent| {
+        (
+            std::cmp::Reverse(status_priority(agent.agent_status)),
+            agent.state_change_seq,
+        )
+    });
+    agents
+        .into_iter()
+        .map(|agent| agent.pane_id.clone())
+        .collect()
+}
+
 pub(super) fn render_agent_panel(
     buffer: &mut Buffer,
     area: Rect,
