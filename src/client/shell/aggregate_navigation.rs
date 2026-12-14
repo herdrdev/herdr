@@ -275,6 +275,48 @@ pub(super) fn online_agent_targets(
         .collect()
 }
 
+/// Agents needing attention on every online endpoint: blocked before done,
+/// each in the order this client saw them start waiting. Independent of the
+/// agent panel sort and agent view, so the binding reaches a waiting agent the
+/// panel currently hides.
+pub(super) fn attention_agent_targets(
+    endpoints: &[ClientShellEndpoint],
+) -> Vec<AggregateAgentTarget> {
+    let mut rows = cached_endpoint_snapshots(endpoints)
+        .filter(|endpoint| !endpoint.stale())
+        .flat_map(|endpoint| {
+            endpoint
+                .snapshot
+                .agents
+                .iter()
+                .filter(|agent| {
+                    use crate::api::schema::AgentStatus;
+                    matches!(agent.agent_status, AgentStatus::Blocked | AgentStatus::Done)
+                })
+                .map(move |agent| {
+                    let recency = endpoint
+                        .agent_recency
+                        .get(&agent.pane_id)
+                        .copied()
+                        .unwrap_or_default();
+                    (endpoint, agent, recency)
+                })
+        })
+        .collect::<Vec<_>>();
+    rows.sort_by_key(|(_, agent, recency)| {
+        (
+            std::cmp::Reverse(status_priority(agent.agent_status)),
+            *recency,
+        )
+    });
+    rows.into_iter()
+        .map(|(endpoint, agent, _)| AggregateAgentTarget {
+            endpoint_id: endpoint.endpoint_id.clone(),
+            pane_id: agent.pane_id.clone(),
+        })
+        .collect()
+}
+
 pub(super) fn navigator_rows(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,

@@ -626,6 +626,12 @@
           "description": "Focus the next agent shown in the agent panel. Unset by default."
         },
         {
+          "key": "keys.next_attention_agent",
+          "type": "keybinding",
+          "default": "unset",
+          "description": "Focus the next agent needing attention: blocked agents first, then done agents. Unset by default."
+        },
+        {
           "key": "keys.focus_agent",
           "type": "keybinding",
           "default": "unset",

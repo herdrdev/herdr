@@ -211,6 +211,14 @@ fn status_priority(status: crate::api::schema::AgentStatus) -> u8 {
     }
 }
 
+/// Steps through the agents needing attention, wrapping at the end, and starts
+/// from the first one when the focused pane is not among them. Returns `None`
+/// when no other agent is waiting.
+fn next_attention_index(len: usize, current: Option<usize>) -> Option<usize> {
+    let next = current.map_or(0, |current| (current + 1) % len.max(1));
+    (len > 0 && Some(next) != current).then_some(next)
+}
+
 fn status_text(status: crate::api::schema::AgentStatus) -> &'static str {
     use crate::api::schema::AgentStatus;
     match status {

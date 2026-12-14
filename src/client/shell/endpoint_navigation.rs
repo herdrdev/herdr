@@ -168,13 +168,20 @@ impl ClientShellState {
         }
         if matches!(
             action,
-            KeybindAction::PreviousAgent | KeybindAction::NextAgent | KeybindAction::FocusAgent(_)
+            KeybindAction::PreviousAgent
+                | KeybindAction::NextAgent
+                | KeybindAction::NextAttentionAgent
+                | KeybindAction::FocusAgent(_)
         ) {
-            let agents = super::aggregate_navigation::online_agent_targets(
-                &self.endpoints,
-                &self.active_endpoint_id,
-                self.config.agent_panel_sort,
-            );
+            let agents = if action == KeybindAction::NextAttentionAgent {
+                super::aggregate_navigation::attention_agent_targets(&self.endpoints)
+            } else {
+                super::aggregate_navigation::online_agent_targets(
+                    &self.endpoints,
+                    &self.active_endpoint_id,
+                    self.config.agent_panel_sort,
+                )
+            };
             if agents.is_empty() {
                 return true;
             }
@@ -185,7 +192,9 @@ impl ClientShellState {
                     }
                     index
                 }
-                KeybindAction::PreviousAgent | KeybindAction::NextAgent => {
+                KeybindAction::PreviousAgent
+                | KeybindAction::NextAgent
+                | KeybindAction::NextAttentionAgent => {
                     let focused = self
                         .snapshot
                         .as_deref()
@@ -195,6 +204,12 @@ impl ClientShellState {
                             && Some(target.pane_id.as_str()) == focused
                     });
                     match (current, action) {
+                        (_, KeybindAction::NextAttentionAgent) => {
+                            match next_attention_index(agents.len(), current) {
+                                Some(next) => next,
+                                None => return true,
+                            }
+                        }
                         (Some(index), KeybindAction::PreviousAgent) => {
                             (index + agents.len() - 1) % agents.len()
                         }
