@@ -419,8 +419,8 @@ en = "Herdr language set to {language} in {path}."
 ru = "Язык herdr установлен на {language} в {path}."
 
 [translations."msg.config_set_language_usage"]
-en = "usage: herdr config set language <en|ru|uk|pl|be>"
-ru = "использование: herdr config set language <en|ru|uk|pl|be>"
+en = "usage: herdr config set language <{supported}>"
+ru = "использование: herdr config set language <{supported}>"
 
 [translations."msg.config_update_invalid_toml"]
 en = "changing the {context} would make {path} invalid TOML: {err}; leaving config unchanged"
@@ -819,8 +819,8 @@ en = "unknown command: {arg}"
 ru = "неизвестная команда: {arg}"
 
 [translations."msg.unknown_language"]
-en = "unknown language: {language} (use en, ru, uk, pl or be)"
-ru = "неизвестный язык: {language} (используйте en, ru, uk, pl или be)"
+en = "unknown language: {language} (use {supported})"
+ru = "неизвестный язык: {language} (используйте {supported})"
 
 [translations."msg.unknown_option"]
 en = "unknown option: {arg}"

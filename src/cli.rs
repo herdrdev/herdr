@@ -444,36 +444,35 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
     Ok(0)
 }
 fn config_set(args: &[String]) -> std::io::Result<i32> {
+    let usage = || {
+        let supported = crate::i18n::Language::supported_codes_csv();
+        crate::i18n::translate("msg.config_set_language_usage").replace("{supported}", &supported)
+    };
     let Some(key) = args.first().map(|arg| arg.as_str()) else {
-        eprintln!(
-            "{}",
-            crate::i18n::translate("msg.config_set_language_usage")
-        );
+        eprintln!("{}", usage());
         return Ok(2);
     };
     if key != "language" {
-        eprintln!(
-            "{}",
-            crate::i18n::translate("msg.config_set_language_usage")
-        );
+        eprintln!("{}", usage());
         return Ok(2);
     }
     let Some(language) = args.get(1).map(|arg| arg.as_str()) else {
-        eprintln!(
-            "{}",
-            crate::i18n::translate("msg.config_set_language_usage")
-        );
+        eprintln!("{}", usage());
         return Ok(2);
     };
     let Some(parsed_language) = crate::i18n::Language::from_code(language) else {
         eprintln!("{}", crate::i18n::translate("msg.error_prefix"));
+        let supported = crate::i18n::Language::supported_codes_csv();
         eprintln!(
             "{}",
-            crate::i18n::translate("msg.unknown_language").replace("{language}", language)
+            crate::i18n::translate("msg.unknown_language")
+                .replace("{language}", language)
+                .replace("{supported}", &supported)
         );
         eprintln!(
             "{}",
             crate::i18n::translate("msg.config_set_language_usage")
+                .replace("{supported}", &supported)
         );
         return Ok(2);
     };
@@ -1125,9 +1124,14 @@ fn print_config_help() {
         "herdr config reset-keys",
         crate::i18n::translate("msg.config_reset_keys_desc")
     );
+    let codes = crate::i18n::Language::ALL
+        .iter()
+        .map(|language| language.code())
+        .collect::<Vec<_>>()
+        .join("|");
     eprintln!(
         "  {:<34} {}",
-        "herdr config set language <en|ru|uk|pl|be>",
+        format!("herdr config set language <{codes}>"),
         crate::i18n::translate("msg.config_set_desc")
     );
 }

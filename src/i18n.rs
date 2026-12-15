@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 /// Supported languages.
+///
+/// To add a new language, see `i18n/README.md` ("How to add a new language").
+/// Keep enum variants, [`Language::ALL`], [`LANGUAGE_META`], and [`LINGUISTS`]
+/// in the same order.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Deserialize, serde::Serialize,
 )]
@@ -31,10 +35,83 @@ pub enum Language {
     Belarusian,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum PluralRule {
+    /// English: 1 is one, everything else is other.
+    EnglishLike,
+    /// Russian/Ukrainian/Belarusian: 1/21... one; 2-4/22-24... few; rest many.
+    Slavic,
+    /// Polish: 1 is one; 2-4/22-24... few (except 12-14); rest many.
+    Polish,
+}
+
+impl PluralRule {
+    fn category(self, count: u64) -> PluralCategory {
+        let last_digit = count % 10;
+        let last_two = count % 100;
+        match self {
+            Self::EnglishLike => {
+                if count == 1 {
+                    PluralCategory::One
+                } else {
+                    PluralCategory::Other
+                }
+            }
+            Self::Slavic => {
+                if last_digit == 1 && last_two != 11 {
+                    PluralCategory::One
+                } else if (2..=4).contains(&last_digit) && !(12..=14).contains(&last_two) {
+                    PluralCategory::Few
+                } else {
+                    PluralCategory::Many
+                }
+            }
+            Self::Polish => {
+                if count == 1 {
+                    PluralCategory::One
+                } else if (2..=4).contains(&last_digit) && !(12..=14).contains(&last_two) {
+                    PluralCategory::Few
+                } else {
+                    PluralCategory::Many
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct LanguageMeta {
+    code: &'static str,
+    plural: PluralRule,
+}
+
+/// Central language metadata table. Adding a language is mechanical: add one
+/// entry here and keep it in sync with [`Language::ALL`] and [`LINGUISTS`].
+const LANGUAGE_META: [LanguageMeta; 5] = [
+    LanguageMeta {
+        code: "en",
+        plural: PluralRule::EnglishLike,
+    },
+    LanguageMeta {
+        code: "ru",
+        plural: PluralRule::Slavic,
+    },
+    LanguageMeta {
+        code: "uk",
+        plural: PluralRule::Slavic,
+    },
+    LanguageMeta {
+        code: "pl",
+        plural: PluralRule::Polish,
+    },
+    LanguageMeta {
+        code: "be",
+        plural: PluralRule::Slavic,
+    },
+];
+
 impl Language {
-    /// Every supported language, in display order (used by tests that guard
-    /// translation coverage of each language).
-    #[cfg(test)]
+    /// Every supported language, in display order.
     pub const ALL: [Language; 5] = [
         Language::English,
         Language::Russian,
@@ -54,28 +131,30 @@ impl Language {
         }
     }
 
+    const fn meta(self) -> LanguageMeta {
+        LANGUAGE_META[self.index()]
+    }
+
     /// Short code used for file names and config values.
     pub fn code(&self) -> &'static str {
-        match self {
-            Language::English => "en",
-            Language::Russian => "ru",
-            Language::Ukrainian => "uk",
-            Language::Polish => "pl",
-            Language::Belarusian => "be",
-        }
+        self.meta().code
     }
 
     /// Parse a language tag such as `ru`, `RU`, `ru_RU.UTF-8` or `be-BY`.
     pub fn from_code(code: &str) -> Option<Self> {
         let primary = code.split(['_', '-', '.']).next()?.to_ascii_lowercase();
-        match primary.as_str() {
-            "en" => Some(Language::English),
-            "ru" => Some(Language::Russian),
-            "uk" => Some(Language::Ukrainian),
-            "pl" => Some(Language::Polish),
-            "be" => Some(Language::Belarusian),
-            _ => None,
-        }
+        Self::ALL
+            .into_iter()
+            .find(|language| language.code() == primary)
+    }
+
+    /// Comma-separated language codes for help/messages.
+    pub fn supported_codes_csv() -> String {
+        Self::ALL
+            .iter()
+            .map(|language| language.code())
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// Resolve the language from the environment with gettext precedence:
@@ -113,7 +192,7 @@ pub fn apply_language(configured: Language) {
 // file overrides from `i18n/<language>.toml` next to `config.toml`.
 
 // One linguist per language, built on first use; afterwards lookup is a plain
-// atomic load with no lock. The order must match [`Language::index`].
+// atomic load with no lock. The order must match [`Language::ALL`].
 static LINGUISTS: [LazyLock<Linguist>; 5] = [
     LazyLock::new(|| LanguageFactory::create(Language::English)),
     LazyLock::new(|| LanguageFactory::create(Language::Russian)),
@@ -146,38 +225,7 @@ pub enum PluralCategory {
 impl Language {
     /// Plural category this language uses for `count`.
     pub fn plural_category(self, count: u64) -> PluralCategory {
-        let last_digit = count % 10;
-        let last_two = count % 100;
-        match self {
-            Language::English => {
-                if count == 1 {
-                    PluralCategory::One
-                } else {
-                    PluralCategory::Other
-                }
-            }
-            // Russian, Ukrainian and Belarusian share the Slavic rule:
-            // 1, 21, 31… one; 2-4, 22-24… few; 0, 5-20, 11-14… many.
-            Language::Russian | Language::Ukrainian | Language::Belarusian => {
-                if last_digit == 1 && last_two != 11 {
-                    PluralCategory::One
-                } else if (2..=4).contains(&last_digit) && !(12..=14).contains(&last_two) {
-                    PluralCategory::Few
-                } else {
-                    PluralCategory::Many
-                }
-            }
-            // Polish only treats exactly 1 as one.
-            Language::Polish => {
-                if count == 1 {
-                    PluralCategory::One
-                } else if (2..=4).contains(&last_digit) && !(12..=14).contains(&last_two) {
-                    PluralCategory::Few
-                } else {
-                    PluralCategory::Many
-                }
-            }
-        }
+        self.meta().plural.category(count)
     }
 }
 
@@ -593,7 +641,8 @@ mod tests {
     }
 
     /// Ratchet: coverage only grows, and no table invents keys English lacks.
-    /// Raise a number when translations are added.
+    /// Raise a number when translations are added. New languages default to
+    /// floor 0 (add a floor here once seeded).
     #[test]
     fn language_coverage_does_not_regress() {
         let english = key_set(Language::English);
@@ -609,8 +658,8 @@ mod tests {
             let floor = minimum
                 .iter()
                 .find(|(entry, _)| *entry == language)
-                .unwrap()
-                .1;
+                .map(|(_, floor)| *floor)
+                .unwrap_or(0);
             assert!(
                 keys.len() >= floor,
                 "{language:?} lost translations: {} < {floor}",
@@ -622,6 +671,36 @@ mod tests {
                 "{language:?} has keys missing from English: {unknown:?}"
             );
         }
+    }
+
+    #[test]
+    fn language_metadata_is_consistent() {
+        let mut seen_codes = BTreeSet::new();
+        for (position, language) in Language::ALL.iter().copied().enumerate() {
+            assert_eq!(language.index(), position, "{language:?} index mismatch");
+            let code = language.code();
+            assert!(seen_codes.insert(code), "duplicate language code: {code}");
+            assert_eq!(Language::from_code(code), Some(language));
+            assert_eq!(
+                Language::from_code(&code.to_ascii_uppercase()),
+                Some(language)
+            );
+            // Plural rule must be reachable for representative counts.
+            let _ = language.plural_category(0);
+            let _ = language.plural_category(1);
+            let _ = language.plural_category(2);
+            let _ = language.plural_category(5);
+        }
+        assert_eq!(LANGUAGE_META.len(), Language::ALL.len());
+        assert_eq!(LINGUISTS.len(), Language::ALL.len());
+        assert_eq!(
+            Language::supported_codes_csv(),
+            Language::ALL
+                .iter()
+                .map(|language| language.code())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
 
     #[test]
