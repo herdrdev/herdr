@@ -1,7 +1,7 @@
 id = "claude"
-version = "2026.12.15.1"
+version = "2026.12.16.1"
 min_engine_version = 2
-updated_at = "2026-12-15T00:00:00Z"
+updated_at = "2026-12-16T00:00:00Z"
 aliases = ["claude-code"]
 
 [[rules]]
@@ -109,7 +109,7 @@ any = [
   # only, wrapped novel hints stay for the navigate branches.
   { all = [
     { contains = ["enter to select"] },
-    { regex = ['(?i)enter\s+to\s+select[^·\n]*·[^\n]*esc\s+to\s+cancel'] },
+    { regex = ['(?i)enter\s+to\s+select[^·\n]*·[^·\n]*[^\s·][^·\n]*·[^\n]*esc\s+to\s+cancel'] },
   ] },
   # Claude Code 2.1.346 follow-up feedback: multi-select footers toggle with
   # space instead of select/confirm, and an answer being typed submits with
