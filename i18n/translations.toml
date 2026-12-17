@@ -161,15 +161,15 @@ ru = "Вспомогательные команды агента/термина�
 
 [translations."cmd.api"]
 en = "Inspect socket API metadata and live runtime state"
-ru = "Изучить метаданные API сокета и текущее состояние среды выполнения"
+ru = "Просмотреть метаданные API сокета и текущее состояние среды выполнения"
 
 [translations."cmd.channel"]
 en = "Manage the stable or preview update channel"
-ru = "Управлять каналом обновления стабильный или предварительный"
+ru = "Управлять каналом обновлений (стабильный или предварительный)"
 
 [translations."cmd.channel_set"]
 en = "Choose the stable or preview update channel"
-ru = "Выбрать канал обновления стабильный или предварительный"
+ru = "Выбрать канал обновлений (стабильный или предварительный)"
 
 [translations."cmd.completion_zsh"]
 en = "Generate shell completions for zsh"
@@ -177,7 +177,7 @@ ru = "Сгенерировать дополнения оболочки для zs
 
 [translations."cmd.config_reset_keys"]
 en = "Back up config.toml and remove custom keybindings"
-ru = "Сделать резерт config.toml и удалить пользовательские привязки клавиш"
+ru = "Сделать резервную копию config.toml и удалить пользовательские привязки клавиш"
 
 [translations."cmd.herdr"]
 en = "Launch or attach to the persistent session"
@@ -201,7 +201,7 @@ ru = "Вспомогательные команды управления пан�
 
 [translations."cmd.server"]
 en = "Run as headless server"
-ru = "Запустить как головной сервер"
+ru = "Запустить как сервер без интерфейса"
 
 [translations."cmd.server_reload"]
 en = "Reload config.toml in the running server"
@@ -217,7 +217,7 @@ ru = "Управлять именованными постоянными сес�
 
 [translations."cmd.status"]
 en = "Show local client and running server status"
-ru = "Показать локальный клиент и запущенный сервер"
+ru = "Показать статус локального клиента и запущенного сервера"
 
 [translations."cmd.tab"]
 en = "Tab helpers over the socket API"
@@ -233,7 +233,7 @@ ru = "Вспомогательные команды рабочей област�
 
 [translations."cmd.worktree"]
 en = "Git worktree helpers over the socket API"
-ru = "Команды помощника git worktree через API сокета"
+ru = "Вспомогательные команды worktree Git через API сокета"
 
 # --- env ---
 
@@ -303,7 +303,7 @@ ru = "команды herdr channel:"
 
 [translations."msg.channel_set"]
 en = "Herdr update channel set to {channel} in {path}."
-ru = "Канал обновления herdr установлен на {channel} в {path}."
+ru = "Канал обновления Herdr: {channel} (сохранён в {path})."
 
 [translations."msg.channel_set_desc"]
 en = "choose the update channel"
@@ -391,7 +391,7 @@ ru = "Встроенные привязки v2 вступят в силу пос
 
 [translations."msg.config_reset_restore"]
 en = "To restore: cp {backup} {path}"
-ru = "Восстановить: cp {backup} {path}"
+ru = "Чтобы восстановить: cp {backup} {path}"
 
 [translations."msg.config_reset_unsafe"]
 en = "could not safely remove keybinding config from {path} without rewriting comments; edit the file manually or remove the top-level keys setting."
@@ -407,7 +407,7 @@ ru = "установить язык интерфейса"
 
 [translations."msg.config_set_language"]
 en = "Herdr language set to {language} in {path}."
-ru = "Язык herdr установлен на {language} в {path}."
+ru = "Язык интерфейса Herdr: {language} (сохранён в {path})."
 
 [translations."msg.config_set_language_usage"]
 en = "usage: herdr config set language <{supported}>"
@@ -451,7 +451,7 @@ ru = " КОПИЯ "
 
 [translations."msg.copy_move_hint"]
 en = " move  "
-ru = " перемещение  "
+ru = " переместить  "
 
 [translations."msg.copy_repeat_hint"]
 en = " repeat{match_status}  "
@@ -491,7 +491,7 @@ ru = "доступно"
 
 [translations."msg.integration_installed"]
 en = "installed"
-ru = "установлено"
+ru = "установлена"
 
 [translations."msg.integration_not_found"]
 en = "not found"
@@ -539,7 +539,7 @@ ru = "Свернуть"
 
 [translations."msg.menu_delete_worktree"]
 en = "Delete worktree checkout..."
-ru = "Удалить checkout worktree..."
+ru = "Удалить каталог worktree…"
 
 [translations."msg.menu_expand"]
 en = "Expand"
@@ -583,7 +583,7 @@ ru = "Разделить вправо"
 
 [translations."msg.menu_swap_pane"]
 en = "Swap with focused pane"
-ru = "Поменять с активной панелью"
+ru = "Поменять местами с активной панелью"
 
 [translations."msg.menu_zoom"]
 en = "Zoom"
@@ -619,7 +619,7 @@ ru = " Нет подходящих агентов или терминалов"
 
 [translations."msg.navigator_search_hint"]
 en = " search type · move ↑↓/ctrl+n/p · open enter · back esc"
-ru = " поиск ввод · перемещение ↑↓/ctrl+n/p · открыть enter · назад esc"
+ru = " поиск: ввод · перемещение ↑↓/ctrl+n/p · открыть enter · назад esc"
 
 [translations."msg.nested_disabled"]
 en = "nested herdr is disabled by default."
@@ -627,11 +627,11 @@ ru = "вложенный herdr отключен по умолчанию."
 
 [translations."msg.nested_see_config"]
 en = "see configuration if you want to enable it."
-ru = "см. конфигурацию, если вы хотите включить его."
+ru = "см. конфигурацию, чтобы включить его."
 
 [translations."msg.notification_agent_done"]
 en = "{agent} done"
-ru = "{agent} готово"
+ru = "{agent}: готово"
 
 [translations."msg.notification_agent_waiting"]
 en = "{agent} waiting"
@@ -771,7 +771,7 @@ ru = " пространства"
 
 [translations."msg.terminal_help_detach_hint"]
 en = "  detach from direct attach with ctrl+b q; send literal ctrl+b with ctrl+b ctrl+b"
-ru = "  отсоединиться от прямого подключения: ctrl+b q; отправить literal ctrl+b: ctrl+b ctrl+b"
+ru = "  отсоединиться от прямого подключения: ctrl+b q; отправить буквальный ctrl+b: ctrl+b ctrl+b"
 
 [translations."msg.terminal_help_title"]
 en = "herdr terminal commands:"
@@ -877,11 +877,11 @@ ru = " нет подходящих worktree"
 
 [translations."msg.worktree_none_found"]
 en = "No Git worktrees found for this repo."
-ru = "Для этого репозитория не найдено git worktree."
+ru = "Для этого репозитория не найдено ни одного worktree Git."
 
 [translations."msg.worktree_not_managed"]
 en = "This workspace is not a Herdr-managed worktree checkout."
-ru = "Это рабочее пространство не является checkout worktree под управлением Herdr."
+ru = "Это рабочее пространство не является каталогом worktree под управлением Herdr."
 
 [translations."msg.worktree_open_button"]
 en = " ↵ open "
@@ -929,7 +929,7 @@ ru = "Распечатать конфигурацию по умолчанию и
 
 [translations."opt.handoff"]
 en = "Opt into live handoff for update or remote attach"
-ru = "Включить живую передачу для обновления или подключения удалённо"
+ru = "Включить живую передачу для обновления или удалённого подключения"
 
 [translations."opt.help"]
 en = "Show this help"
