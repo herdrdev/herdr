@@ -887,15 +887,6 @@ mod tests {
         std::fs::write(&path, "language = \"ru\"\n").unwrap();
         assert_eq!(language_from_config(), Language::Russian);
 
-        std::fs::write(&path, "language = \"uk\"\n").unwrap();
-        assert_eq!(language_from_config(), Language::Ukrainian);
-
-        std::fs::write(&path, "language = \"pl\"\n").unwrap();
-        assert_eq!(language_from_config(), Language::Polish);
-
-        std::fs::write(&path, "language = \"be\"\n").unwrap();
-        assert_eq!(language_from_config(), Language::Belarusian);
-
         std::fs::write(&path, "language = \"fr\"\n").unwrap();
         assert_eq!(language_from_config(), Language::English);
 

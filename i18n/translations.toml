@@ -5,25 +5,19 @@
 # - English is the reference and is required for every key; list other
 #   languages only when translated. A missing language falls back to English,
 #   and a missing English entry falls back to the key itself.
-# - Language codes are en, ru, uk, pl, be (see Language::from_code).
+# - Language codes are en, ru (see Language::from_code).
 # - A count-dependent key uses plural tables instead of a string, with CLDR
 #   categories: ru = { one = "{count} каталог", few = "…", many = "…" }.
 #   Read it with translate_plural("<key>", count).
 # - Entries are sorted by key and grouped by namespace; the order is for
 #   humans only, lookup is by key.
 [translations."app.name"]
-be = "herdr"
 en = "herdr"
-pl = "herdr"
 ru = "herdr"
-uk = "herdr"
 
 [translations."app.tagline"]
-be = "менеджар рабочых абласцей тэрмінала для ІІ-агентаў"
 en = "terminal workspace manager for AI coding agents"
-pl = "menedżer przestrzeni roboczych terminala dla agentów AI"
 ru = "менеджер рабочих областей терминала для ИИ-агентов"
-uk = "менеджер робочих областей терміналу для ШІ-агентів"
 
 # --- cli ---
 
@@ -144,11 +138,8 @@ en = "       herdr tab <subcommand> ..."
 ru = "       herdr tab <подкоманда> ..."
 
 [translations."cli.usage.title"]
-be = "Выкарыстанне:"
 en = "Usage:"
-pl = "Użycie:"
 ru = "Использование:"
-uk = "Використання:"
 
 [translations."cli.usage.update"]
 en = "       herdr update [--handoff]"

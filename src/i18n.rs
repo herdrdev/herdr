@@ -27,22 +27,14 @@ pub enum Language {
     English,
     #[serde(rename = "ru")]
     Russian,
-    #[serde(rename = "uk")]
-    Ukrainian,
-    #[serde(rename = "pl")]
-    Polish,
-    #[serde(rename = "be")]
-    Belarusian,
 }
 
 #[derive(Debug, Clone, Copy)]
 enum PluralRule {
     /// English: 1 is one, everything else is other.
     EnglishLike,
-    /// Russian/Ukrainian/Belarusian: 1/21... one; 2-4/22-24... few; rest many.
+    /// Russian: 1/21... one; 2-4/22-24... few; rest many.
     Slavic,
-    /// Polish: 1 is one; 2-4/22-24... few (except 12-14); rest many.
-    Polish,
 }
 
 impl PluralRule {
@@ -66,15 +58,6 @@ impl PluralRule {
                     PluralCategory::Many
                 }
             }
-            Self::Polish => {
-                if count == 1 {
-                    PluralCategory::One
-                } else if (2..=4).contains(&last_digit) && !(12..=14).contains(&last_two) {
-                    PluralCategory::Few
-                } else {
-                    PluralCategory::Many
-                }
-            }
         }
     }
 }
@@ -87,7 +70,7 @@ struct LanguageMeta {
 
 /// Central language metadata table. Adding a language is mechanical: add one
 /// entry here and keep it in sync with [`Language::ALL`] and [`LINGUISTS`].
-const LANGUAGE_META: [LanguageMeta; 5] = [
+const LANGUAGE_META: [LanguageMeta; 2] = [
     LanguageMeta {
         code: "en",
         plural: PluralRule::EnglishLike,
@@ -96,38 +79,17 @@ const LANGUAGE_META: [LanguageMeta; 5] = [
         code: "ru",
         plural: PluralRule::Slavic,
     },
-    LanguageMeta {
-        code: "uk",
-        plural: PluralRule::Slavic,
-    },
-    LanguageMeta {
-        code: "pl",
-        plural: PluralRule::Polish,
-    },
-    LanguageMeta {
-        code: "be",
-        plural: PluralRule::Slavic,
-    },
 ];
 
 impl Language {
     /// Every supported language, in display order.
-    pub const ALL: [Language; 5] = [
-        Language::English,
-        Language::Russian,
-        Language::Ukrainian,
-        Language::Polish,
-        Language::Belarusian,
-    ];
+    pub const ALL: [Language; 2] = [Language::English, Language::Russian];
 
     /// Position of this language in the per-language tables.
     pub const fn index(self) -> usize {
         match self {
             Language::English => 0,
             Language::Russian => 1,
-            Language::Ukrainian => 2,
-            Language::Polish => 3,
-            Language::Belarusian => 4,
         }
     }
 
@@ -140,7 +102,7 @@ impl Language {
         self.meta().code
     }
 
-    /// Parse a language tag such as `ru`, `RU`, `ru_RU.UTF-8` or `be-BY`.
+    /// Parse a language tag such as `ru`, `RU`, `ru_RU.UTF-8` or `en-US`.
     pub fn from_code(code: &str) -> Option<Self> {
         let primary = code.split(['_', '-', '.']).next()?.to_ascii_lowercase();
         Self::ALL
@@ -193,12 +155,9 @@ pub fn apply_language(configured: Language) {
 
 // One linguist per language, built on first use; afterwards lookup is a plain
 // atomic load with no lock. The order must match [`Language::ALL`].
-static LINGUISTS: [LazyLock<Linguist>; 5] = [
+static LINGUISTS: [LazyLock<Linguist>; 2] = [
     LazyLock::new(|| LanguageFactory::create(Language::English)),
     LazyLock::new(|| LanguageFactory::create(Language::Russian)),
-    LazyLock::new(|| LanguageFactory::create(Language::Ukrainian)),
-    LazyLock::new(|| LanguageFactory::create(Language::Polish)),
-    LazyLock::new(|| LanguageFactory::create(Language::Belarusian)),
 ];
 
 fn linguist(language: Language) -> &'static Linguist {
@@ -526,7 +485,6 @@ mod tests {
         }
         assert_eq!(Language::from_code("RU"), Some(Language::Russian));
         assert_eq!(Language::from_code("ru_RU.UTF-8"), Some(Language::Russian));
-        assert_eq!(Language::from_code("be-BY"), Some(Language::Belarusian));
         assert_eq!(Language::from_code("C"), None);
         assert_eq!(Language::from_code(""), None);
     }
@@ -559,18 +517,10 @@ mod tests {
         std::env::set_var("LANG", "ru_RU.UTF-8");
         assert_eq!(Language::from_env_optional(), Some(Language::Russian));
 
-        std::env::set_var("LC_MESSAGES", "uk_UA.UTF-8");
-        assert_eq!(Language::from_env_optional(), Some(Language::Ukrainian));
-
-        std::env::set_var("LC_ALL", "pl_PL.UTF-8");
-        assert_eq!(Language::from_env_optional(), Some(Language::Polish));
-
-        std::env::set_var("HERDR_LANG", "BE");
-        assert_eq!(Language::from_env_optional(), Some(Language::Belarusian));
-
         // An unsupported tag is skipped and the next variable decides.
         std::env::set_var("HERDR_LANG", "fr_FR.UTF-8");
-        assert_eq!(Language::from_env_optional(), Some(Language::Polish));
+        std::env::set_var("LC_ALL", "ru_RU.UTF-8");
+        assert_eq!(Language::from_env_optional(), Some(Language::Russian));
 
         for (name, value) in saved {
             match value {
@@ -596,13 +546,6 @@ mod tests {
             translate("app.tagline"),
             "менеджер рабочих областей терминала для ИИ-агентов"
         );
-    }
-
-    #[test]
-    fn missing_ukrainian_key_falls_back_to_english() {
-        set_language(Language::Ukrainian);
-        // Ukrainian is partially translated; untouched keys come from English.
-        assert_eq!(translate("cli.usage.herdr"), "       herdr [options]");
     }
 
     #[test]
@@ -649,9 +592,6 @@ mod tests {
         let minimum: &[(Language, usize)] = &[
             (Language::English, english.len()),
             (Language::Russian, english.len()),
-            (Language::Ukrainian, 3),
-            (Language::Polish, 3),
-            (Language::Belarusian, 3),
         ];
         for language in Language::ALL {
             let keys = key_set(language);
