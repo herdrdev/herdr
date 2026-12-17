@@ -401,11 +401,11 @@ impl ClientSettingsSection {
 
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Theme => "theme",
-            Self::Indicators => "indicators",
-            Self::Sound => "sound",
-            Self::Toast => "toasts",
-            Self::Integrations => "integrations",
+            Self::Theme => crate::i18n::translate("msg.settings_section_theme"),
+            Self::Indicators => crate::i18n::translate("msg.settings_section_indicators"),
+            Self::Sound => crate::i18n::translate("msg.settings_section_sound"),
+            Self::Toast => crate::i18n::translate("msg.settings_section_toasts"),
+            Self::Integrations => crate::i18n::translate("msg.settings_section_integrations"),
         }
     }
 }

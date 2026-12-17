@@ -1,5 +1,6 @@
 use std::{collections::BTreeSet, num::NonZeroUsize};
 
+use crate::i18n::Language;
 use crossterm::event::KeyModifiers;
 use serde::{de, Deserialize, Deserializer, Serialize};
 
@@ -323,6 +324,7 @@ pub struct Config {
     pub advanced: AdvancedConfig,
     pub experimental: ExperimentalConfig,
     pub remote: RemoteConfig,
+    pub language: Language,
 }
 
 #[derive(Debug)]

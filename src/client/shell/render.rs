@@ -160,9 +160,9 @@ pub(super) fn render_mode_bar(
                     return Some(bar);
                 } else {
                     let select = if copy_mode.selection.is_some() {
-                        "selecting"
+                        crate::i18n::translate("msg.copy_selecting")
                     } else {
-                        "select"
+                        crate::i18n::translate("msg.copy_select")
                     };
                     let match_status = copy_mode
                         .search_current_global
@@ -171,23 +171,39 @@ pub(super) fn render_mode_bar(
                         .unwrap_or_default();
                     let (exit_keys, exit_label) =
                         if copy_mode.search_query.is_empty() && copy_mode.selection.is_none() {
-                            ("q/esc", " exit")
+                            ("q/esc", crate::i18n::translate("msg.copy_exit_hint"))
                         } else {
-                            ("esc", " clear  q exit")
+                            ("esc", crate::i18n::translate("msg.copy_clear_exit_hint"))
                         };
                     segments.extend([
-                        (" COPY ".to_owned(), mode_style),
+                        (
+                            crate::i18n::translate("msg.copy_mode_label").to_owned(),
+                            mode_style,
+                        ),
                         (" ".to_owned(), base),
                         ("h/j/k/l w/b/e { }".to_owned(), key),
-                        (" move  ".to_owned(), base),
+                        (
+                            crate::i18n::translate("msg.copy_move_hint").to_owned(),
+                            base,
+                        ),
                         ("/ ?".to_owned(), key),
-                        (" search  ".to_owned(), base),
+                        (
+                            crate::i18n::translate("msg.copy_search_hint").to_owned(),
+                            base,
+                        ),
                         ("n/N".to_owned(), key),
-                        (format!(" repeat{match_status}  "), base),
+                        (
+                            crate::i18n::translate("msg.copy_repeat_hint")
+                                .replace("{match_status}", &match_status),
+                            base,
+                        ),
                         ("v/space".to_owned(), key),
                         (format!(" {select}  "), base),
                         ("y/enter".to_owned(), key),
-                        (" copy  ".to_owned(), base),
+                        (
+                            crate::i18n::translate("msg.copy_copy_hint").to_owned(),
+                            base,
+                        ),
                         (exit_keys.to_owned(), key),
                         (exit_label.to_owned(), base),
                     ]);

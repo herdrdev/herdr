@@ -140,6 +140,22 @@ fn config_command() -> Command {
         .about("Manage local configuration")
         .subcommand(Command::new("check").about("Validate config.toml and print diagnostics"))
         .subcommand(Command::new("reset-keys").about("Reset custom keybindings"))
+        .subcommand(
+            Command::new("set")
+                .about("Set a config value")
+                .arg(
+                    Arg::new("key")
+                        .value_name("KEY")
+                        .required(true)
+                        .value_parser(["language"]),
+                )
+                .arg(
+                    Arg::new("value")
+                        .value_name("VALUE")
+                        .required(true)
+                        .value_parser(["en", "ru"]),
+                ),
+        )
 }
 
 fn channel_command() -> Command {

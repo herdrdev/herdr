@@ -9,6 +9,16 @@
           "type": "boolean",
           "default": "unset",
           "description": "Show first-run setup on startup. Missing or true shows onboarding; continuing from onboarding writes onboarding = false."
+        },
+        {
+          "key": "language",
+          "type": "enum",
+          "default": "\"en\"",
+          "description": "Interface language for CLI help and status messages. Russian (ru) localizes the CLI surface; the TUI remains English for now. The HERDR_LANG environment variable overrides this setting for a single run.",
+          "values": [
+            "en",
+            "ru"
+          ]
         }
       ]
     },

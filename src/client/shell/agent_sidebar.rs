@@ -113,7 +113,7 @@ pub(super) fn render_agent_panel_header(
         area.x,
         area.y + 1,
         area.width,
-        " agents",
+        crate::i18n::translate("msg.agent_agents"),
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),

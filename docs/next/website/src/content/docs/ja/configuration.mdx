@@ -38,6 +38,20 @@ herdr --default-config > ~/.config/herdr/config.toml
 onboarding = false
 ```
 
+## インターフェース言語
+
+Herdr の CLI(`--help`、`herdr config`、`herdr channel`、ステータスメッセージ)はロシア語で表示できます。トップレベルの `language` キーを設定するか、設定コマンドを使います:
+
+```bash
+herdr config set language ru
+```
+
+```toml
+language = "ru"
+```
+
+利用できる値は `en`(デフォルト)と `ru` です。`HERDR_LANG` 環境変数は 1 回の実行に対して設定を上書きします。例: `HERDR_LANG=ru herdr --help`。ターミナル UI 自体は引き続き英語です。現時点では CLI 部分のみがローカライズされています。
+
 ## 設定のリロード
 
 `config.toml` を編集した後、実行中のサーバーをリロードします:

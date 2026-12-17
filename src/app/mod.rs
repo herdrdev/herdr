@@ -879,6 +879,10 @@ impl App {
         let invalid_section =
             |section: &str| invalid_sections.iter().any(|invalid| invalid == section);
 
+        // A language change takes effect at once: the CLI and every rendered
+        // surface read the active language on each lookup.
+        crate::i18n::apply_language(config.language);
+
         if !invalid_section("keys") {
             match config.live_keybinds_with_diagnostics() {
                 Ok((live, keybind_diagnostics)) => {

@@ -258,7 +258,7 @@ pub(super) fn render_expanded(
         workspace_area.x,
         workspace_area.y,
         workspace_area.width,
-        " machines",
+        crate::i18n::translate("msg.endpoint_machines"),
         Style::default()
             .fg(palette.overlay0)
             .add_modifier(Modifier::BOLD),

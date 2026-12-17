@@ -38,6 +38,20 @@ Herdr shows first-run setup when `onboarding` is missing or true. Continuing fro
 onboarding = false
 ```
 
+## Interface language
+
+Herdr's CLI (`--help`, `herdr config`, `herdr channel`, and status messages) can be shown in Russian. Set the top-level `language` key or use the config command:
+
+```bash
+herdr config set language ru
+```
+
+```toml
+language = "ru"
+```
+
+Available values are `en` (default) and `ru`. The `HERDR_LANG` environment variable overrides the config for a single run, for example `HERDR_LANG=ru herdr --help`. The terminal UI itself is still English; only the CLI surface is localized for now.
+
 ## Reload config
 
 Reload a running server after editing `config.toml`:

@@ -463,7 +463,9 @@ impl ClientShellState {
         self.endpoints
             .iter()
             .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
-            .map_or("Unknown endpoint", |endpoint| endpoint.label.as_str())
+            .map_or(crate::i18n::translate("msg.endpoint_unknown"), |endpoint| {
+                endpoint.label.as_str()
+            })
     }
 
     pub(crate) fn active_endpoint_label(&self) -> &str {

@@ -337,7 +337,7 @@ fn render_integrations(
             area.x,
             area.y + 3,
             area.width,
-            " no integration targets available",
+            crate::i18n::translate("msg.settings_no_integrations"),
             Style::default().fg(palette.overlay1).bg(palette.panel_bg),
         );
         return;
@@ -348,16 +348,26 @@ fn render_integrations(
             break;
         }
         let (marker, color, status) = match integration.state {
-            crate::api::schema::IntegrationState::Current => ("✓", palette.green, "installed"),
-            crate::api::schema::IntegrationState::Outdated => {
-                ("↻", palette.yellow, "update available")
-            }
-            crate::api::schema::IntegrationState::NotInstalled if integration.available => {
-                ("+", palette.accent, "available")
-            }
-            crate::api::schema::IntegrationState::NotInstalled => {
-                ("–", palette.overlay0, "not found")
-            }
+            crate::api::schema::IntegrationState::Current => (
+                "✓",
+                palette.green,
+                crate::i18n::translate("msg.integration_installed"),
+            ),
+            crate::api::schema::IntegrationState::Outdated => (
+                "↻",
+                palette.yellow,
+                crate::i18n::translate("msg.integration_update_available"),
+            ),
+            crate::api::schema::IntegrationState::NotInstalled if integration.available => (
+                "+",
+                palette.accent,
+                crate::i18n::translate("msg.integration_available"),
+            ),
+            crate::api::schema::IntegrationState::NotInstalled => (
+                "–",
+                palette.overlay0,
+                crate::i18n::translate("msg.integration_not_found"),
+            ),
         };
         put_text(
             buffer,
