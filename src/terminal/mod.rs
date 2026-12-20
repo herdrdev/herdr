@@ -14,3 +14,4 @@ pub use state::{
     TerminalStateMutation,
 };
 pub(crate) use title::stripped_terminal_title;
+pub mod stuck_detector;
