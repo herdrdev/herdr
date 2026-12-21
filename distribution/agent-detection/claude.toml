@@ -1,7 +1,7 @@
 id = "claude"
-version = "2026.12.16.1"
+version = "2026.12.22.1"
 min_engine_version = 2
-updated_at = "2026-12-16T00:00:00Z"
+updated_at = "2026-12-22T00:00:00Z"
 aliases = ["claude-code"]
 
 [[rules]]
@@ -88,6 +88,11 @@ state = "blocked"
 priority = 980
 region = "after_last_horizontal_rule"
 visible_blocker = true
+# Narrow panes drop the navigate hint and wrap hints mid-segment (#6385,
+# Claude Code 2.1.346), so select, submit, and toggle footers no longer
+# require it. The insert-mode variant keeps `enter to submit` because the
+# plain prompt box in vim insert mode shows the insert and navigate hints
+# without it.
 any = [
   { all = [
     { contains = ["enter to confirm"] },
@@ -95,34 +100,14 @@ any = [
   ] },
   { all = [
     { contains = ["enter to select"] },
-    { any = [
-      { contains = ["tab/arrow keys to navigate"] },
-      { contains = ["arrow keys to navigate"] },
-      { contains = ["arrows to navigate"] },
-      { regex = ['(?i)↑/?↓\s+to\s+navigate'] },
-    ] },
-    { regex = ['(?i)esc\s+to\s+cancel'] },
-  ] },
-  # Footers whose middle hint is not a navigate hint at all (issue #5741
-  # follow-up: `ctrl+g to edit in …`). Require at least one `·`-separated
-  # hint segment so a bare select/cancel pair stays unmatched; single-line
-  # only, wrapped novel hints stay for the navigate branches.
-  { all = [
-    { contains = ["enter to select"] },
-    { regex = ['(?i)enter\s+to\s+select[^·\n]*·[^·\n]*[^\s·][^·\n]*·[^\n]*esc\s+to\s+cancel'] },
-  ] },
-  # Claude Code 2.1.346 follow-up feedback: multi-select footers toggle with
-  # space instead of select/confirm, and an answer being typed submits with
-  # enter instead of select. The vim insert variant drops the cancel hint and
-  # carries an `-- INSERT --` prefix.
-  { all = [
-    { regex = ['(?i)↑/?↓\s+to\s+navigate'] },
-    { contains = ["space to toggle"] },
     { regex = ['(?i)esc\s+to\s+cancel'] },
   ] },
   { all = [
-    { regex = ['(?i)↑/?↓\s+to\s+navigate'] },
     { contains = ["enter to submit"] },
+    { regex = ['(?i)esc\s+to\s+cancel'] },
+  ] },
+  { all = [
+    { contains = ["space to toggle"] },
     { regex = ['(?i)esc\s+to\s+cancel'] },
   ] },
   { all = [
@@ -139,21 +124,20 @@ priority = 980
 region = "whole_recent"
 visible_blocker = true
 
-# Bind every control to the same footer. The enter-first matcher requires a
-# dot-separated hint for select (confirm keeps its plain `· Esc` form), while
-# the navigate-first matcher accepts 2.1.339's reordered footer, tab-switch
-# hints, and 2.1.346's `enter to submit` typed-answer footer. Multi-select
-# footers toggle with space and carry no enter hint, and the vim insert
-# variant answers with `enter to submit` without a cancel hint. Hints may
-# wrap, and the cancel line and blank rows may carry a trailing side-pane
-# column. After the name divider, accept only a counted task panel with
-# marked rows and optional pending/completed overflow. Free-form activity
-# newer than the footer remains excluded (#4573, #5741).
+# Bind every control to the same footer. Narrow panes drop the navigate hint
+# and wrap hints mid-segment (#6385, Claude Code 2.1.346), so the footer may
+# start with a navigate hint, `space to toggle`, or `enter to
+# confirm/submit/select`, and the middle hints between the leading hint and
+# `esc to cancel` are optional and may wrap. The vim insert variant carries no
+# cancel hint and no longer requires `enter to submit`, since insert-mode
+# typed answers show only the navigate and editor hints. The name divider
+# after the footer binds the match to the named session; after it, accept a
+# counted task panel with marked rows and optional pending/completed
+# overflow. Free-form activity newer than the footer remains excluded
+# (#4573, #5741).
 any = [
-  { regex = ['(?i)(?:^|\n)[ \t]*enter\s+to\s+(?:confirm|select\s*·\s*[^·─\s][^·─]{0,158}(?:\s*·\s*[^·─\s][^·─]{0,158})*?)\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
-  { regex = ['(?i)(?:^|\n)[ \t]*(?:↑/↓|↑↓|tab/arrow\s+keys|arrow\s+keys|arrows)\s+to\s+navigate(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*enter\s+to\s+(?:confirm|select|submit)(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
-  { regex = ['(?i)(?:^|\n)[ \t]*(?:↑/↓|↑↓|tab/arrow\s+keys|arrow\s+keys|arrows)\s+to\s+navigate(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*space\s+to\s+toggle(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
-  { regex = ['(?i)(?:^|\n)[ \t]*--\s*INSERT\s*--(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*(?:↑/↓|↑↓)\s+to\s+navigate(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*enter\s+to\s+submit(?:\s*·\s*[^·─\s][^·─]{0,158})*?[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+  { regex = ['(?i)(?:^|\n)[ \t]*(?:(?:↑/↓|↑↓|tab/arrow\s+keys|arrow\s+keys|arrows)\s+to\s+navigate|space\s+to\s+toggle|enter\s+to\s+(?:confirm|submit|select))(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+  { regex = ['(?i)(?:^|\n)[ \t]*--\s*INSERT\s*--(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*(?:↑/↓|↑↓)\s+to\s+navigate(?:\s*·\s*[^·─\s][^·─]{0,158})*?[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
 ]
 
 [[rules]]
