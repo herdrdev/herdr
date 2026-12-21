@@ -1,13 +1,19 @@
 id = "claude"
-version = "2026.10.11.1"
+version = "2026.12.22.1"
 min_engine_version = 2
-updated_at = "2026-10-11T00:00:00Z"
+updated_at = "2026-12-22T00:00:00Z"
 aliases = ["claude-code"]
 
 [[rules]]
 id = "osc_title_working"
 state = "working"
-priority = 1100
+# The CLI can stop updating its title while the turn is over (Agent Teams
+# view, modal dialogs), so a busy glyph may outlive the turn (#6183). Current
+# screen evidence outranks the title: blocked forms (980), the live turn
+# spinner (970), and the visible prompt box (950). Keep the title above the
+# historical-text rules (850 and below) so old scrollback cannot silence a
+# live busy title.
+priority = 940
 region = "osc_title"
 visible_working = true
 # Braille covers <= 2.1.227; half-circles are the 2.1.228 busy spinner.
@@ -82,15 +88,32 @@ state = "blocked"
 priority = 980
 region = "after_last_horizontal_rule"
 visible_blocker = true
-contains = ["esc to cancel"]
+# Narrow panes drop the navigate hint and wrap hints mid-segment (#6385,
+# Claude Code 2.1.346), so select, submit, and toggle footers no longer
+# require it. The insert-mode variant keeps `enter to submit` because the
+# plain prompt box in vim insert mode shows the insert and navigate hints
+# without it.
 any = [
-  { contains = ["enter to confirm"] },
-  { contains = ["enter to select"], any = [
-    { contains = ["tab/arrow keys to navigate"] },
-    { contains = ["arrow keys to navigate"] },
-    { contains = ["arrows to navigate"] },
-    { contains = ["↑/↓ to navigate"] },
-    { contains = ["↑↓ to navigate"] },
+  { all = [
+    { contains = ["enter to confirm"] },
+    { regex = ['(?i)esc\s+to\s+cancel'] },
+  ] },
+  { all = [
+    { contains = ["enter to select"] },
+    { regex = ['(?i)esc\s+to\s+cancel'] },
+  ] },
+  { all = [
+    { contains = ["enter to submit"] },
+    { regex = ['(?i)esc\s+to\s+cancel'] },
+  ] },
+  { all = [
+    { contains = ["space to toggle"] },
+    { regex = ['(?i)esc\s+to\s+cancel'] },
+  ] },
+  { all = [
+    { contains = ["-- INSERT --"] },
+    { regex = ['(?i)↑/?↓\s+to\s+navigate'] },
+    { contains = ["enter to submit"] },
   ] },
 ]
 
@@ -101,10 +124,21 @@ priority = 980
 region = "whole_recent"
 visible_blocker = true
 
-# Bind every control to the same footer, allowing wrapping between words.
-# After the name divider, accept only a counted task panel with marked rows
-# and optional pending overflow. Free-form activity can be newer output (#4573).
-regex = ['(?i)(?:^|\n)[ \t]*enter\s+to\s+(?:confirm|select\s+·\s+(?:(?:tab/arrow|arrow)\s+keys|arrows|↑/↓|↑↓)\s+to\s+navigate)\s+·\s+esc\s+to\s+cancel[ \t]*\n(?:[ \t]*\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending)?)?(?:\n[ \t]*)*\z']
+# Bind every control to the same footer. Narrow panes drop the navigate hint
+# and wrap hints mid-segment (#6385, Claude Code 2.1.346), so the footer may
+# start with a navigate hint, `space to toggle`, or `enter to
+# confirm/submit/select`, and the middle hints between the leading hint and
+# `esc to cancel` are optional and may wrap. The vim insert variant carries no
+# cancel hint and no longer requires `enter to submit`, since insert-mode
+# typed answers show only the navigate and editor hints. The name divider
+# after the footer binds the match to the named session; after it, accept a
+# counted task panel with marked rows and optional pending/completed
+# overflow. Free-form activity newer than the footer remains excluded
+# (#4573, #5741).
+any = [
+  { regex = ['(?i)(?:^|\n)[ \t]*(?:(?:↑/↓|↑↓|tab/arrow\s+keys|arrow\s+keys|arrows)\s+to\s+navigate|space\s+to\s+toggle|enter\s+to\s+(?:confirm|submit|select))(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*esc\s+to\s+\n?[ \t]*cancel[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+  { regex = ['(?i)(?:^|\n)[ \t]*--\s*INSERT\s*--(?:\s*·\s*[^·─\s][^·─]{0,158})*?\s*·\s*(?:↑/↓|↑↓)\s+to\s+navigate(?:\s*·\s*[^·─\s][^·─]{0,158})*?[ \t]*(?:│[^\n]*)?\n(?:[ \t]*(?:│[^\n]*)?\n)*[ \t]*─{3,}[^\n]*(?:\n(?:[ \t]*\n)*[ \t]+\d+ tasks? \(\d+ done, (?:\d+ in progress, )?\d+ open\)(?:\n[ \t]+[◻◼✔][ \t]+[^\n]+)+(?:\n[ \t]+…[ \t]+\+\d+[ \t]+pending(?:,[ \t]+\d+[ \t]+completed)?)?)?(?:\n[ \t]*)*\z'] },
+]
 
 [[rules]]
 id = "dynamic_workflow_prompt"
