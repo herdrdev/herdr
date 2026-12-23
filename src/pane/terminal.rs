@@ -3258,37 +3258,21 @@ pub(super) fn ghostty_normalize_buffer_symbol(
     symbol: &str,
     wide: crate::ghostty::CellWide,
 ) -> String {
-    let expected_width = match wide {
-        crate::ghostty::CellWide::Wide => 2,
-        crate::ghostty::CellWide::Narrow | crate::ghostty::CellWide::SpacerHead => 1,
-        crate::ghostty::CellWide::SpacerTail => 0,
-    };
-    let actual_width = symbol.width();
-    if actual_width == expected_width {
+    if ghostty_buffer_symbol_fits_cell(symbol, wide) {
         return symbol.to_string();
     }
-
-    if wide == crate::ghostty::CellWide::Narrow && actual_width == 2 {
-        return symbol.to_string();
-    }
-    if wide == crate::ghostty::CellWide::Wide && is_halfwidth_katakana_voiced_grapheme(symbol) {
-        return symbol.to_string();
-    }
-
     ghostty_blank_symbol_for_width(wide).to_string()
 }
 
-fn is_halfwidth_katakana_voiced_grapheme(symbol: &str) -> bool {
-    let mut chars = symbol.chars();
-    let Some(base) = chars.next() else {
-        return false;
-    };
-    let Some(mark) = chars.next() else {
-        return false;
-    };
-    chars.next().is_none()
-        && ('\u{ff66}'..='\u{ff9d}').contains(&base)
-        && matches!(mark, '\u{ff9e}' | '\u{ff9f}')
+/// Whether drawing `symbol` keeps the host on the pane's grid.
+fn ghostty_buffer_symbol_fits_cell(symbol: &str, wide: crate::ghostty::CellWide) -> bool {
+    let width = symbol.width();
+    match wide {
+        crate::ghostty::CellWide::Wide => width > 0,
+        crate::ghostty::CellWide::Narrow => matches!(width, 1 | 2),
+        crate::ghostty::CellWide::SpacerHead => width == 1,
+        crate::ghostty::CellWide::SpacerTail => width == 0,
+    }
 }
 
 fn ghostty_buffer_symbol_into<'a>(
@@ -3309,22 +3293,12 @@ fn ghostty_buffer_symbol_into<'a>(
                     == Some(crate::ghostty::KITTY_UNICODE_PLACEHOLDER);
             if hidden_kitty_placeholder || symbol_scratch.is_empty() {
                 symbol_scratch.clear();
-                symbol_scratch.push(' ');
+                symbol_scratch.push_str(ghostty_blank_symbol_for_width(wide));
             }
         }
     }
 
-    let expected_width = match wide {
-        crate::ghostty::CellWide::Wide => 2,
-        crate::ghostty::CellWide::Narrow | crate::ghostty::CellWide::SpacerHead => 1,
-        crate::ghostty::CellWide::SpacerTail => 0,
-    };
-    let actual_width = symbol_scratch.width();
-    if actual_width != expected_width
-        && !(wide == crate::ghostty::CellWide::Narrow && actual_width == 2)
-        && !(wide == crate::ghostty::CellWide::Wide
-            && is_halfwidth_katakana_voiced_grapheme(symbol_scratch))
-    {
+    if !ghostty_buffer_symbol_fits_cell(symbol_scratch, wide) {
         symbol_scratch.clear();
         symbol_scratch.push_str(ghostty_blank_symbol_for_width(wide));
     }
@@ -5729,10 +5703,11 @@ mod tests {
     }
 
     #[test]
-    fn ghostty_normalize_buffer_symbol_prefers_grapheme_width_when_metadata_disagrees() {
+    fn ghostty_normalize_buffer_symbol_blanks_out_only_text_that_cannot_fill_its_cell() {
         const WIDE_GRAPHEME: &str = "🙂";
         const FLAG_GRAPHEME: &str = "🇧🇷";
         const FAMILY_GRAPHEME: &str = "👨‍👩‍👧";
+        const HANGUL_TONE_MARK: &str = "\u{302e}";
         const VS16_GRAPHEME: &str = "⚠️";
         const EMOJI_GRAPHEME: &str = "💳";
 
@@ -5741,7 +5716,7 @@ mod tests {
             WIDE_GRAPHEME
         );
         assert_eq!(
-            ghostty_normalize_buffer_symbol("a", crate::ghostty::CellWide::Wide),
+            ghostty_normalize_buffer_symbol(HANGUL_TONE_MARK, crate::ghostty::CellWide::Wide),
             "  "
         );
         assert_eq!(
@@ -5846,6 +5821,44 @@ mod tests {
                     && symbol == "👨\u{200d}👩\u{200d}👧"),
             "expected a wide cell containing the full ZWJ grapheme, got {cells:?}"
         );
+    }
+
+    #[test]
+    fn wide_cells_keep_graphemes_that_unicode_width_measures_differently() {
+        for (grapheme, unicode_width) in [("क्षि", 3), ("द्ध्र्य", 4), ("লা", 1), ("日ำ", 3)]
+        {
+            assert_eq!(grapheme.width(), unicode_width);
+            let mut terminal = crate::ghostty::Terminal::new(40, 1, 0).unwrap();
+            terminal.write(format!("{grapheme}Z").as_bytes());
+
+            let cells = render_cells_to_symbols(&mut terminal);
+
+            assert_eq!(
+                cells[..3],
+                [
+                    (crate::ghostty::CellWide::Wide, grapheme.to_string()),
+                    (crate::ghostty::CellWide::SpacerTail, String::new()),
+                    (crate::ghostty::CellWide::Narrow, "Z".to_string()),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn zero_width_text_alone_in_a_cell_is_blanked_out() {
+        for (text, wide, blank) in [
+            // Hangul tone mark
+            ("\u{302e}", crate::ghostty::CellWide::Wide, "  "),
+            // Soft hyphen
+            ("\u{ad}", crate::ghostty::CellWide::Narrow, " "),
+        ] {
+            let mut terminal = crate::ghostty::Terminal::new(40, 1, 0).unwrap();
+            terminal.write(text.as_bytes());
+
+            let cells = render_cells_to_symbols(&mut terminal);
+
+            assert_eq!(cells[0], (wide, blank.to_string()));
+        }
     }
 
     #[test]
