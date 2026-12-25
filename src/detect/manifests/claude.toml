@@ -1,7 +1,7 @@
 id = "claude"
-version = "2026.10.11.1"
+version = "2026.12.25.1"
 min_engine_version = 2
-updated_at = "2026-10-11T00:00:00Z"
+updated_at = "2026-12-25T00:00:00Z"
 aliases = ["claude-code"]
 
 [[rules]]
@@ -193,11 +193,19 @@ all = [
 [[rules]]
 id = "generic_permission_prompt"
 state = "blocked"
-priority = 840
+# Above background_agents_working (965): a permission prompt from a
+# background subagent must report blocked, not working (#6504). The
+# after_last_horizontal_rule region keeps stale prompts in scrollback
+# from matching, so this can sit with the other live blocked rules.
+priority = 980
 region = "after_last_horizontal_rule"
 visible_blocker = true
-contains = ["do you want to proceed?", "esc to cancel"]
+contains = ["esc to cancel"]
 all = [
+  { any = [
+    { contains = ["do you want to proceed?"] },
+    { line_regex = ['(?i)^\s*do you want to (?:create|overwrite|edit|write|delete|move|rename)\b'] },
+  ] },
   { any = [
     { line_regex = ['(?i)^\s*❯?\s*1\.\s*yes\b'] },
     { line_regex = ['(?i)^\s*2\.\s*yes\b'] },
