@@ -19,6 +19,7 @@
 //! Escape sequences used:
 //! - `CSI H` (CUP) — move cursor to (row, col)
 //! - `CSI m` (SGR) — set graphic rendition (colors, bold, etc.)
+//! - `CSI Ps X` (ECH) — erase columns without moving the cursor
 //! - `CSI ? 2026 h/l` — begin/end synchronized output
 //! - `CSI Ps SP q` — DECSCUSR cursor shape
 //! - `ESC ] 52 ; c ; <base64> BEL` — OSC 52 clipboard write
@@ -37,6 +38,8 @@ use crate::protocol::{
 
 const REVERSED_MODIFIER: u16 = 1 << 6;
 const SYNC_OUTPUT_END: &[u8] = b"\x1b[?2026l";
+/// The most columns libghostty gives a grapheme.
+const MAX_GRAPHEME_COLUMNS: usize = 2;
 
 pub(crate) fn final_sync_output_end(bytes: &[u8]) -> Option<usize> {
     bytes
@@ -176,8 +179,8 @@ impl BlitEncoder {
             &mut next_last_cursor_shape,
             repeat_ime_anchor_after_sync(),
             suppress_visible_cursor,
-        );
-        Some(EncodedBlit {
+        )
+        .then_some(EncodedBlit {
             bytes,
             full: false,
             next_last_visible_cursor,
@@ -311,15 +314,14 @@ fn compute_prof_blit_stats(
             let idx = (row as usize) * (frame.width as usize) + (col as usize);
             let cell = &frame.cells[idx];
             let prev_cell = &prev.cells[idx];
-            let changed = !cell.skip
-                && (!cells_visually_equal(
+            let changed = invalidated > 0
+                || !cells_visually_equal(
                     &sanitized_hyperlinks,
                     cell,
                     &prev_sanitized_hyperlinks,
                     prev_cell,
-                ) || invalidated > 0)
-                && to_skip == 0;
-            if changed {
+                );
+            if !cell.skip && changed && to_skip == 0 {
                 stats.changed_cells += 1;
                 if !in_run {
                     stats.changed_runs += 1;
@@ -329,7 +331,7 @@ fn compute_prof_blit_stats(
                 in_run = false;
             }
             to_skip = cell_width(cell).saturating_sub(1);
-            let affected_width = cmp::max(cell_width(cell), cell_width(prev_cell));
+            let affected_width = affected_width(changed, cell, prev_cell, frame.width - col);
             invalidated = cmp::max(affected_width, invalidated).saturating_sub(1);
         }
     }
@@ -603,6 +605,8 @@ fn patch_row_fits(frame: &FrameData, row: &PaneSurfacePatchRow) -> bool {
         .is_some_and(|cells| cells.iter().all(|cell| cell.hyperlink.is_none()))
 }
 
+/// Returns false when the host may have redrawn cells past the end of a row, which only a full
+/// diff can restore.
 fn blit_patch_to(
     mut writer: impl Write,
     frame: &FrameData,
@@ -612,7 +616,7 @@ fn blit_patch_to(
     last_cursor_shape: &mut u8,
     repeat_ime_anchor: bool,
     suppress_visible_cursor: bool,
-) {
+) -> bool {
     let _ = writer.write_all(b"\x1b[?2026h\x1b[?25l\x1b]8;;\x1b\\");
     let mut last_sgr = String::new();
     let mut last_style = None;
@@ -625,12 +629,14 @@ fn blit_patch_to(
             let col = row.x + offset as u16;
             let idx = usize::from(row.y) * usize::from(frame.width) + usize::from(col);
             let prev_cell = &frame.cells[idx];
-            if !cell.skip && (!cells_equal(cell, prev_cell) || invalidated > 0) && to_skip == 0 {
+            let changed = invalidated > 0 || !cells_equal(cell, prev_cell);
+            if !cell.skip && changed && to_skip == 0 {
                 let cursor_position =
                     (next_inline_col != Some(col) || invalidated > 0).then_some((col, row.y));
                 write_cell(
                     &mut writer,
                     cursor_position,
+                    columns_to_erase(cell, row.cells.get(offset + 1), frame.width - col),
                     cell,
                     &mut last_sgr,
                     &mut last_style,
@@ -640,9 +646,13 @@ fn blit_patch_to(
                 next_inline_col = (cell.symbol.is_ascii() && cell_width(cell) == 1)
                     .then_some(col.saturating_add(1));
             }
-            to_skip = cell_width(cell).saturating_sub(1);
-            let affected_width = cmp::max(cell_width(cell), cell_width(prev_cell));
+            to_skip = cell_columns(cell).saturating_sub(1);
+            let affected_width = affected_width(changed, cell, prev_cell, frame.width - col);
             invalidated = cmp::max(affected_width, invalidated).saturating_sub(1);
+        }
+        let row_end = usize::from(row.x) + row.cells.len();
+        if invalidated > to_skip && row_end < usize::from(frame.width) {
+            return false;
         }
     }
     close_hyperlink(&mut writer, &mut active_hyperlink);
@@ -668,6 +678,7 @@ fn blit_patch_to(
         write_ime_anchor_cursor_state(&mut writer, host_cursor);
     }
     let _ = writer.flush();
+    true
 }
 
 fn blit_frame_to_with_cursor_memory_and_clear_policy(
@@ -752,6 +763,54 @@ fn cell_width(cell: &CellData) -> usize {
         return 2;
     }
     cell.symbol.width()
+}
+
+/// Columns the grid gives a cell, however wide its text measures.
+fn cell_columns(cell: &CellData) -> usize {
+    cell_width(cell).min(MAX_GRAPHEME_COLUMNS)
+}
+
+/// Columns on the host that a changed cell may affect, or zero for an unchanged cell. Hosts that
+/// add up the widths of a grapheme's codepoints can use more than `cell_columns`.
+fn affected_width(
+    changed: bool,
+    cell: &CellData,
+    prev_cell: &CellData,
+    columns_left: u16,
+) -> usize {
+    if !changed {
+        return 0;
+    }
+    cell_width(cell)
+        .max(cell_width(prev_cell))
+        .max(edge_workaround_columns(cell, columns_left))
+}
+
+/// Columns to erase before drawing a cell so that old content does not mix with it.
+fn columns_to_erase(cell: &CellData, tail: Option<&CellData>, columns_left: u16) -> usize {
+    let undrawn_tail = if tail.is_some_and(|tail| tail.symbol.is_empty()) && cell_width(cell) == 1 {
+        // Panes leave the tail of a wide cell empty. A host that measures the text as one
+        // column would not draw over it.
+        MAX_GRAPHEME_COLUMNS
+    } else {
+        0
+    };
+    undrawn_tail.max(edge_workaround_columns(cell, columns_left))
+}
+
+/// Workaround for <https://github.com/ghostty-org/ghostty/discussions/15692>: with autowrap off, a
+/// libghostty host adds the rest of a grapheme to any text in the last column once the cursor gets
+/// there. Returns the columns to erase before drawing `cell` and repaint after it, or zero if the
+/// bug cannot affect it.
+fn edge_workaround_columns(cell: &CellData, columns_left: u16) -> usize {
+    // The cursor can only reach the last column partway through a grapheme that starts within this
+    // many columns of the right edge.
+    let columns_left = usize::from(columns_left);
+    if columns_left <= MAX_GRAPHEME_COLUMNS + 1 && cell.symbol.chars().nth(1).is_some() {
+        columns_left
+    } else {
+        0
+    }
 }
 
 fn is_halfwidth_katakana_voiced_grapheme(symbol: &str) -> bool {
@@ -883,16 +942,16 @@ fn write_all_cells(writer: &mut impl Write, frame: &FrameData) {
             write_cell(
                 writer,
                 cursor_position,
+                columns_to_erase(cell, frame.cells.get(idx + 1), frame.width - col),
                 cell,
                 &mut last_sgr,
                 &mut last_style,
                 &mut active_hyperlink,
                 frame,
             );
-            let width = cell_width(cell);
             next_inline_col =
-                (cell.symbol.is_ascii() && width == 1).then_some(col.saturating_add(1));
-            to_skip = width.saturating_sub(1);
+                (cell.symbol.is_ascii() && cell_width(cell) == 1).then_some(col.saturating_add(1));
+            to_skip = cell_columns(cell).saturating_sub(1);
         }
     }
 
@@ -959,6 +1018,7 @@ fn close_hyperlink(writer: &mut impl Write, active: &mut Option<String>) {
 fn write_cell(
     writer: &mut impl Write,
     cursor_position: Option<(u16, u16)>,
+    erase: usize,
     cell: &CellData,
     last_sgr: &mut String,
     last_style: &mut Option<(u32, u32, u16)>,
@@ -984,6 +1044,9 @@ fn write_cell(
     }
 
     write_hyperlink_if_changed(writer, active_hyperlink, cell_hyperlink_uri(frame, cell));
+    if erase > 0 {
+        let _ = write!(writer, "\x1b[{erase}X");
+    }
     let _ = writer.write_all(cell.symbol.as_bytes());
 }
 
@@ -1022,20 +1085,20 @@ fn write_changed_cells(writer: &mut impl Write, frame: &FrameData, prev: &FrameD
             let cell = &frame.cells[idx];
             let prev_cell = &prev.cells[idx];
 
-            if !cell.skip
-                && (!cells_visually_equal(
+            let changed = invalidated > 0
+                || !cells_visually_equal(
                     &sanitized_hyperlinks,
                     cell,
                     &prev_sanitized_hyperlinks,
                     prev_cell,
-                ) || invalidated > 0)
-                && to_skip == 0
-            {
+                );
+            if !cell.skip && changed && to_skip == 0 {
                 let cursor_position =
                     (next_inline_col != Some(col) || invalidated > 0).then_some((col, row));
                 write_cell(
                     writer,
                     cursor_position,
+                    columns_to_erase(cell, frame.cells.get(idx + 1), frame.width - col),
                     cell,
                     &mut last_sgr,
                     &mut last_style,
@@ -1047,7 +1110,7 @@ fn write_changed_cells(writer: &mut impl Write, frame: &FrameData, prev: &FrameD
             }
 
             to_skip = cell_width(cell).saturating_sub(1);
-            let affected_width = cmp::max(cell_width(cell), cell_width(prev_cell));
+            let affected_width = affected_width(changed, cell, prev_cell, frame.width - col);
             invalidated = cmp::max(affected_width, invalidated).saturating_sub(1);
         }
     }
@@ -1071,6 +1134,10 @@ mod tests {
 
     const WIDE_GRAPHEME: &str = "💡";
     const HALFWIDTH_VOICED_KANA: &str = "ｶ\u{ff9e}";
+    // libghostty gives both of these two columns; unicode-width measures three and one.
+    const GRAPHEME_MEASURED_WIDER: &str = "क्षि";
+    const GRAPHEME_MEASURED_NARROWER: &str = "লা";
+    const FLAG: &str = "🇧🇷";
 
     fn make_cell(symbol: &str, fg: u32, bg: u32, modifier: u16) -> CellData {
         CellData {
@@ -2489,5 +2556,117 @@ mod tests {
             output_str.contains("\x1b[1;2H"),
             "cells hidden by a previous halfwidth voiced kana must be redrawn when visible"
         );
+    }
+
+    /// A one-row frame, where `_` is the empty tail of the wide cell before it.
+    fn row_of(symbols: &[&str]) -> FrameData {
+        let cells = symbols
+            .iter()
+            .map(|symbol| make_cell(symbol.trim_matches('_'), 0, 0, 0))
+            .collect::<Vec<_>>();
+        make_frame(cells.len() as u16, 1, cells)
+    }
+
+    fn encoder_showing(frame: &FrameData) -> BlitEncoder {
+        let mut encoder = BlitEncoder::new();
+        let initial = encoder.encode(frame, false);
+        encoder.commit(frame.clone(), initial);
+        encoder
+    }
+
+    fn row_patch(cells: &[CellData]) -> [PaneSurfacePatchRow; 1] {
+        [PaneSurfacePatchRow {
+            x: 0,
+            y: 0,
+            cells: cells.to_vec(),
+        }]
+    }
+
+    #[test]
+    fn full_redraw_draws_the_cell_after_a_grapheme_measured_wider_than_its_columns() {
+        let frame = row_of(&[GRAPHEME_MEASURED_WIDER, "_", "Z"]);
+
+        let encoded = BlitEncoder::new().encode(&frame, true);
+
+        let output = String::from_utf8(encoded.bytes).unwrap();
+        assert!(output.contains("\x1b[1;3HZ"), "{output:?}");
+    }
+
+    #[test]
+    fn redraw_repaints_cells_after_wider_measured_graphemes_only_when_they_are_rewritten() {
+        let wide = GRAPHEME_MEASURED_WIDER;
+        let frame = row_of(&[wide, "_", wide, "_", "Z", "Z", "Z"]);
+        let encoder = encoder_showing(&frame);
+        let mut restyled = frame.clone();
+        restyled.cells[0].modifier = REVERSED_MODIFIER;
+
+        for (next, repaints) in [(&frame, false), (&restyled, true)] {
+            let patch = encoder.encode_patch(&row_patch(&next.cells), None, false);
+            for encoded in [encoder.encode(next, false), patch.unwrap()] {
+                let output = String::from_utf8(encoded.bytes).unwrap();
+                assert_eq!(output.contains(wide), repaints, "{output:?}");
+                assert_eq!(output.contains("\x1b[1;5HZ"), repaints, "{output:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn drawn_cursor_patch_defers_to_a_full_diff_only_for_wider_measured_graphemes() {
+        let cursor = CursorState {
+            x: 0,
+            y: 0,
+            visible: true,
+            shape: 2,
+        };
+        for (symbol, defers) in [(GRAPHEME_MEASURED_WIDER, true), ("世", false)] {
+            let encoder = encoder_showing(&row_of(&[symbol, "_", "Z", "Z", "Z"]));
+            let rows = encoder
+                .patch_rows_with_drawn_cursor(&[], Some(&cursor))
+                .unwrap();
+
+            let patch = encoder.encode_patch(&rows, Some(cursor.clone()), true);
+
+            assert_eq!(patch.is_none(), defers, "{symbol}");
+        }
+    }
+
+    #[test]
+    fn redraw_erases_the_tail_of_a_grapheme_measured_narrower_than_its_columns() {
+        let frame = row_of(&["a", GRAPHEME_MEASURED_NARROWER, "_", "Z", "Z", "Z"]);
+        let encoder = encoder_showing(&row_of(&["x"; 6]));
+
+        for encoded in [
+            BlitEncoder::new().encode(&frame, false),
+            encoder.encode(&frame, false),
+            encoder
+                .encode_patch(&row_patch(&frame.cells), None, false)
+                .unwrap(),
+        ] {
+            let output = String::from_utf8(encoded.bytes).unwrap();
+            assert!(
+                output.contains(&format!("a\x1b[2X{GRAPHEME_MEASURED_NARROWER}")),
+                "{output:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn redraw_works_around_libghostty_right_edge_bug() {
+        let frame = row_of(&["a", FLAG, "_", "Z"]);
+        let encoder = encoder_showing(&row_of(&["a", "x", "x", "Z"]));
+
+        for encoded in [
+            BlitEncoder::new().encode(&frame, false),
+            encoder.encode(&frame, false),
+            encoder
+                .encode_patch(&row_patch(&frame.cells), None, false)
+                .unwrap(),
+        ] {
+            let output = String::from_utf8(encoded.bytes).unwrap();
+            assert!(
+                output.contains(&format!("\x1b[3X{FLAG}\x1b[1;4HZ")),
+                "{output:?}"
+            );
+        }
     }
 }
