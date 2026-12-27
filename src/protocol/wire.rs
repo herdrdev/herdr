@@ -840,6 +840,7 @@ impl FrameData {
         &mut self,
         buffer: &ratatui::buffer::Buffer,
         cursor: Option<CursorState>,
+        opaque_area: Option<ratatui::layout::Rect>,
     ) {
         let width = self.width;
         let hyperlinks = if width == 0 {
@@ -852,6 +853,9 @@ impl FrameData {
                     let uri = self.hyperlinks.get(cell.hyperlink? as usize)?;
                     let x = u16::try_from(index % usize::from(width)).ok()?;
                     let y = u16::try_from(index / usize::from(width)).ok()?;
+                    if opaque_area.is_some_and(|area| area.contains((x, y).into())) {
+                        return None;
+                    }
                     Some(((x, y), cell.symbol.clone(), uri.clone()))
                 })
                 .collect::<Vec<_>>()

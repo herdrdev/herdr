@@ -410,7 +410,7 @@ impl ClientShellState {
                     );
                 }
             }
-            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor);
+            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor, None);
         }
         self.render_link_hover(&mut frame, &mut occlusion);
         if self.mode == ClientShellMode::Copy {
@@ -443,7 +443,7 @@ impl ClientShellState {
                                 .bg(self.config.palette.accent)
                                 .add_modifier(Modifier::BOLD),
                         );
-                        frame.replace_from_ratatui_buffer_preserving_effects(&composed, None);
+                        frame.replace_from_ratatui_buffer_preserving_effects(&composed, None, None);
                     } else {
                         frame.cursor = None;
                     }
@@ -530,7 +530,7 @@ impl ClientShellState {
                 };
             }
             occlusion.cover(self.hits.notification_toast);
-            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor);
+            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor, None);
         }
         if let Some(feedback) = self.copy_feedback.as_ref() {
             let cursor = frame.cursor.clone();
@@ -556,7 +556,7 @@ impl ClientShellState {
                 self.config.clipboard_toast_position,
                 &self.config.palette,
             ));
-            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor);
+            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor, None);
         }
         self.hits.popup = None;
         if let Some(popup) = surface.popup.as_deref() {
@@ -578,7 +578,7 @@ impl ClientShellState {
                     &mut composed,
                 );
                 ratatui::widgets::Widget::render(block, geometry.outer, &mut composed);
-                frame.replace_from_ratatui_buffer_preserving_effects(&composed, None);
+                frame.replace_from_ratatui_buffer_preserving_effects(&composed, None, None);
                 blit_pane_surface(&mut frame, &popup.frame, geometry.inner);
                 self.hits.popup = Some(PaneHit {
                     rect: geometry.outer,
@@ -633,7 +633,7 @@ impl ClientShellState {
                     &self.config.palette,
                 );
             }
-            frame.replace_from_ratatui_buffer_preserving_effects(&composed, None);
+            frame.replace_from_ratatui_buffer_preserving_effects(&composed, None, None);
             self.hits.panes.clear();
             self.hits.pane_splits.clear();
             self.hits.popup = None;
@@ -644,12 +644,11 @@ impl ClientShellState {
         }
         if let Some(overlay) = self.overlay.as_ref() {
             let mut composed = frame.to_ratatui_buffer()?;
-            let cursor = if let ClientShellOverlay::ContextMenu(menu) = overlay {
+            let (area, cursor) = if let ClientShellOverlay::ContextMenu(menu) = overlay {
                 let rendered =
                     render::render_context_menu(&mut composed, menu, &self.config.palette)?;
-                occlusion.cover(rendered.area);
                 self.hits.context_menu_rows = rendered.menu_rows;
-                None
+                (rendered.area, None)
             } else if let ClientShellOverlay::GlobalMenu(menu) = overlay {
                 let rendered = render::render_global_menu(
                     &mut composed,
@@ -658,9 +657,8 @@ impl ClientShellState {
                     snapshot,
                     &self.config.palette,
                 )?;
-                occlusion.cover(rendered.area);
                 self.hits.global_menu_rows = rendered.menu_rows;
-                None
+                (rendered.area, None)
             } else {
                 let rendered = render::render_client_overlay(
                     &mut composed,
@@ -671,7 +669,6 @@ impl ClientShellState {
                     &self.config.keybinds,
                     &self.config.palette,
                 )?;
-                occlusion.cover(rendered.area);
                 self.hits.overlay_primary = rendered.primary;
                 self.hits.overlay_clear = rendered.clear;
                 self.hits.overlay_cancel = rendered.cancel;
@@ -697,9 +694,10 @@ impl ClientShellState {
                 self.hits.release_notes_scrollbar = rendered.release_notes_scrollbar;
                 self.hits.release_notes_scroll_metrics = rendered.release_notes_scroll_metrics;
                 self.hits.release_notes_max_scroll = rendered.release_notes_max_scroll;
-                rendered.cursor
+                (rendered.area, rendered.cursor)
             };
-            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor);
+            occlusion.cover(area);
+            frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor, Some(area));
         }
         if let Some(ClientShellOverlay::Help(help)) = self.overlay.as_mut() {
             help.scroll = help.scroll.min(self.hits.help_max_scroll);
