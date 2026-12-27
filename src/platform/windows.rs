@@ -711,8 +711,22 @@ pub(crate) fn native_machine_type() -> u16 {
     }
 }
 
+/// Windows console titles prepend an elevated-process marker. English builds
+/// use `Administrator: `; zh-CN builds use `管理员: `. Nested shells stack one
+/// marker per elevated process, so presentation strips every leading marker.
+const ELEVATED_TITLE_PREFIXES: &[&str] = &["Administrator: ", "管理员: "];
+
 pub(crate) fn terminal_title_for_presentation(title: &str) -> &str {
-    title.strip_prefix("Administrator: ").unwrap_or(title)
+    let mut title = title;
+    loop {
+        let Some(stripped) = ELEVATED_TITLE_PREFIXES
+            .iter()
+            .find_map(|prefix| title.strip_prefix(prefix))
+        else {
+            return title;
+        };
+        title = stripped;
+    }
 }
 
 pub(crate) fn prepare_paste_text_for_pty_platform(text: String) -> String {

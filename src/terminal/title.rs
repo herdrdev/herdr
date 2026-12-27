@@ -81,8 +81,39 @@ mod tests {
         );
         assert_eq!(
             stripped_terminal_title("Administrator: Administrator: task").as_deref(),
-            Some("Administrator: task")
+            Some("task")
         );
         assert_eq!(stripped_terminal_title("Administrator: "), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn strips_localized_and_stacked_windows_elevation_prefixes() {
+        assert_eq!(
+            stripped_terminal_title("管理员: pwsh.exe").as_deref(),
+            Some("pwsh.exe")
+        );
+        assert_eq!(
+            stripped_terminal_title("管理员: Administrator: pwsh.exe").as_deref(),
+            Some("pwsh.exe")
+        );
+        assert_eq!(
+            stripped_terminal_title("Administrator: 管理员: Administrator: pwsh.exe").as_deref(),
+            Some("pwsh.exe")
+        );
+        assert_eq!(
+            stripped_terminal_title("管理员:   ⠋ task").as_deref(),
+            Some("task")
+        );
+        assert_eq!(stripped_terminal_title("管理员: "), None);
+        assert_eq!(stripped_terminal_title("管理员: Administrator: "), None);
+        assert_eq!(
+            stripped_terminal_title("build: 管理员: status").as_deref(),
+            Some("build: 管理员: status")
+        );
+        assert_eq!(
+            stripped_terminal_title("note: Administrator: keep").as_deref(),
+            Some("note: Administrator: keep")
+        );
     }
 }
