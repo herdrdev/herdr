@@ -1023,6 +1023,48 @@ fn rename_pane_empty_value_is_preserved_as_a_clear_request() {
 }
 
 #[test]
+fn navigator_hides_pane_links_even_when_the_text_matches() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    state.open_navigator_overlay();
+    let frame = state.compose(200, 60).unwrap();
+    let popup = state.hits.navigator_popup;
+    let (x, y) = cell_symbol_position(&frame, popup, "Go to");
+    let outside = popup.x - 1;
+
+    let area = state.layout(200, 60).pane_surface;
+    let mut buffer = Buffer::empty(Rect::new(0, 0, area.width, area.height));
+    let uri = "https://test.invalid/pane";
+    let links = [(outside, "X"), (x, "G"), (x + 2, " ")].map(|(col, symbol)| {
+        let pos = (col - area.x, y - area.y);
+        buffer[pos].set_symbol(symbol);
+        (pos, symbol.to_owned(), uri.to_owned())
+    });
+    let mut pane = surface();
+    pane.frame = FrameData::from_ratatui_buffer_with_hyperlinks(&buffer, None, &links);
+    pane.panes[0].rect = buffer.area.into();
+    pane.panes[0].inner_rect = buffer.area.into();
+    state.set_pane_surface(pane);
+
+    let mut client = crate::client::state::ClientState::test_new();
+    client.shell_mouse_capture_preference = false;
+    let mut terminal = crate::ghostty::Terminal::new(200, 60, 0).unwrap();
+    let navigator = state.overlay.take();
+    for overlay in [None, navigator, None] {
+        state.overlay = overlay;
+        let mut output = Vec::new();
+        assert!(client.try_present_frame_to(&mut output, state.compose(200, 60).unwrap()));
+        terminal.write(&output);
+        for col in [outside, x, x + 2] {
+            let target = terminal.viewport_hyperlink_uri(col, u32::from(y)).unwrap();
+            let visible = state.overlay.is_none() || col == outside;
+            assert_eq!(target.as_deref(), visible.then_some(uri), "column {col}");
+        }
+    }
+}
+
+#[test]
 fn styled_client_composition_preserves_pane_hyperlinks() {
     for uri in [
         "https://example.test",
