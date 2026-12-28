@@ -1,7 +1,7 @@
 id = "claude"
-version = "2026.12.25.1"
+version = "2026.12.28.1"
 min_engine_version = 2
-updated_at = "2026-12-25T00:00:00Z"
+updated_at = "2026-12-28T00:00:00Z"
 aliases = ["claude-code"]
 
 [[rules]]
@@ -199,6 +199,30 @@ state = "blocked"
 # from matching, so this can sit with the other live blocked rules.
 priority = 980
 region = "after_last_horizontal_rule"
+visible_blocker = true
+contains = ["esc to cancel"]
+all = [
+  { any = [
+    { contains = ["do you want to proceed?"] },
+    { line_regex = ['(?i)^\s*do you want to (?:create|overwrite|edit|write|delete|move|rename)\b'] },
+  ] },
+  { any = [
+    { line_regex = ['(?i)^\s*❯?\s*1\.\s*yes\b'] },
+    { line_regex = ['(?i)^\s*2\.\s*yes\b'] },
+    { line_regex = ['(?i)^\s*2\.\s*no\b'] },
+    { line_regex = ['(?i)^\s*3\.\s*no\b'] },
+  ] },
+]
+
+[[rules]]
+id = "generic_permission_prompt_named_session"
+state = "blocked"
+# Named sessions render a trailing name divider below the prompt, so
+# after_last_horizontal_rule slices past the prompt and generic_permission_prompt
+# never sees it (#6504). The prompt itself sits between the two dividers,
+# which prompt_box_body extracts; stale scrollback prompts stay outside it.
+priority = 980
+region = "prompt_box_body"
 visible_blocker = true
 contains = ["esc to cancel"]
 all = [
