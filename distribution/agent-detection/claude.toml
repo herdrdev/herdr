@@ -1,5 +1,5 @@
 id = "claude"
-version = "2026.12.28.1"
+version = "2026.12.28.2"
 min_engine_version = 2
 updated_at = "2026-12-28T00:00:00Z"
 aliases = ["claude-code"]
@@ -204,7 +204,7 @@ contains = ["esc to cancel"]
 all = [
   { any = [
     { contains = ["do you want to proceed?"] },
-    { line_regex = ['(?i)^\s*do you want to (?:create|overwrite|edit|write|delete|move|rename)\b'] },
+    { line_regex = ['(?i)^\s*do you want to (?:create|overwrite|edit|write|delete|move|rename|make\s+(?:this|these)\s+edits?)\b'] },
   ] },
   { any = [
     { line_regex = ['(?i)^\s*❯?\s*1\.\s*yes\b'] },
@@ -228,7 +228,7 @@ contains = ["esc to cancel"]
 all = [
   { any = [
     { contains = ["do you want to proceed?"] },
-    { line_regex = ['(?i)^\s*do you want to (?:create|overwrite|edit|write|delete|move|rename)\b'] },
+    { line_regex = ['(?i)^\s*do you want to (?:create|overwrite|edit|write|delete|move|rename|make\s+(?:this|these)\s+edits?)\b'] },
   ] },
   { any = [
     { line_regex = ['(?i)^\s*❯?\s*1\.\s*yes\b'] },
