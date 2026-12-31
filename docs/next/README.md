@@ -61,13 +61,13 @@ everything lives at [herdr.dev/docs](https://herdr.dev/docs/): [quick start](htt
 
 ## thanks
 
-every past sponsor and backer is listed in [SPONSORS.md](./SPONSORS.md) — thank you 🐑
+every past sponsor and backer is listed in [SPONSORS.md](../../SPONSORS.md) — thank you 🐑
 
 enterprise / partnership: hey@herdr.dev
 
 ## agent instructions
 
-if you are an ai agent helping with this repository, read [`AGENTS.md`](./AGENTS.md) before making changes and read [`CONTRIBUTING.md`](./CONTRIBUTING.md) before opening issues or PRs.
+if you are an ai agent helping with this repository, read [`AGENTS.md`](../../AGENTS.md) before making changes and read [`CONTRIBUTING.md`](../../CONTRIBUTING.md) before opening issues or PRs.
 
 ## development
 

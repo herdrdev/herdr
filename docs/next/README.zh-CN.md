@@ -61,13 +61,13 @@ herdr
 
 <a href="https://terminaltrove.com/"><img src="assets/sponsors/terminal-trove.png" alt="Terminal Trove" width="200" /></a>
 
-[Terminal Trove](https://terminaltrove.com/) 以及 [SPONSORS.md](./SPONSORS.md) 中列出的每一位支持者——谢谢 🐑
+[Terminal Trove](https://terminaltrove.com/) 以及 [SPONSORS.md](../../SPONSORS.md) 中列出的每一位支持者——谢谢 🐑
 
 企业/合作：hey@herdr.dev
 
 ## 智能体须知
 
-如果你是协助本仓库的 AI 智能体：在改动代码前阅读 [`AGENTS.md`](./AGENTS.md)，在创建 issue 或 PR 前阅读 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
+如果你是协助本仓库的 AI 智能体：在改动代码前阅读 [`AGENTS.md`](../../AGENTS.md)，在创建 issue 或 PR 前阅读 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)。
 
 ## 开发
 
